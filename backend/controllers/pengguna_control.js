@@ -1,3 +1,4 @@
+import Log_aktivitas from "../models/log_model.js";
 import Pengguna from "../models/pengguna_model.js";
 import bcrypt from "bcrypt"
 
@@ -57,6 +58,11 @@ export const tambah_pengguna = async(req, res) => {
             role,
             status_aktif
         });
+
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Menambahkan akun pengguna ${Pengguna.nama_pengguna}` 
+        });
         res.status(201).json({msg: "Pengguna ditambahkan."})
 
     } catch (error) {
@@ -101,6 +107,11 @@ export const update_pengguna = async (req, res) => {
 
         await pengguna.update(dataUpdate);
 
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Memperbarui akun pengguna ${Pengguna.nama_pengguna}` 
+        });
+
         res.status(200).json({
             msg: "Pengguna berhasil diperbarui."
         });
@@ -117,6 +128,11 @@ export const update_pengguna = async (req, res) => {
 
 export const hapus_pengguna = async(req, res) => {
     try{
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Menambahkan akun pengguna ${Pengguna.nama_pengguna}` 
+        });
+
         await Pengguna.destroy({
             where:{
                 id_pengguna: req.params.id

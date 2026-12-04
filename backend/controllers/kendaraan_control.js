@@ -1,4 +1,6 @@
 import Kendaraan from "../models/kendaraan_model.js";
+import Pengguna from "../models/pengguna_model.js";
+import Log_aktivitas from "../models/log_model.js";
 
 export const get_semua_kendaraan = async(req, res) =>{
     try {
@@ -25,6 +27,11 @@ export const get_kendaraan = async(req, res) =>{
 export const tambah_kendaraan = async(req, res) =>{
     try {
         await Kendaraan.create(req.body);
+
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Menambahkan kendaraan ${Kendaraan.nomor_polisi}` 
+        });
         res.status(201).json({msg: "Kendaraan ditambahkan."});
     } catch (error) {
         console.log(error.message);
@@ -37,6 +44,11 @@ export const update_kendaraan = async(req, res) =>{
             where: {
                 id_kendaraan: req.params.id
             }
+        });
+
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Memperbarui kendaraan ${Kendaraan.nomor_polisi}` 
         });
         res.status(200).json({msg: "Kendaraan diperbarui."});
     } catch (error) {
@@ -55,6 +67,11 @@ export const hapus_kendaraan = async(req, res) => {
             where:{
                 id_kendaraan: req.params.id
             }
+        });
+
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Menghapus kendaraan ${Kendaraan.nomor_polisi}` 
         });
         res.status(201).json({msg: "kendaraan berhasil dihapus."});
     }

@@ -28,3 +28,16 @@ export const get_log = async (req, res) => {
 
     }
 };
+
+export const add_log = async ({
+    id_pengguna,
+    aktivitas
+}, transaction = null) => {
+
+    return await Log_aktivitas.create({
+        id_pengguna,
+        aktivitas
+    }, {
+        transaction
+    });
+};
