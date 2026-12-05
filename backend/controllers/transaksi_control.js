@@ -5,6 +5,7 @@ import Kendaraan from "../models/kendaraan_model.js";
 import Area from "../models/area_model.js";
 import Pengguna from "../models/pengguna_model.js";
 import { hitung_tarif } from "../services/tarif_service.js";
+import Log_aktivitas from "../models/log_model.js";
 
 export const get_semua_transaksi = async(req, res) =>{
     try {
@@ -174,6 +175,11 @@ export const tambah_transaksi = async (req, res) => {
             transaction: t
         });
 
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Melayani transaksi masuk ${Transaksi.id_transaksi}` 
+        });
+
         // Tambah jumlah kendaraan di area
         await area.update({
             terisi: area.terisi + 1
@@ -304,6 +310,11 @@ export const update_transaksi = async (req, res) => {
             transaction: t
         });
 
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Melayani transaksi keluar ${Transaksi.id_transaksi}` 
+        });
+
         // Kurangi jumlah kendaraan di area
         await area.update({
             terisi: Math.max(0, area.terisi - 1)
@@ -337,6 +348,21 @@ export const update_transaksi = async (req, res) => {
         });
     }
 };
+
+export const input_transaksi = async (req, res) => {
+    try {
+        await Transaksi.create(req.body);
+
+        await Log_aktivitas.create({
+            id_pengguna: Pengguna.id_pengguna,
+            aktivitas: `Menambahkan data transaksi baru ${Transaksi.id_transaksi}` 
+        });
+        res.status(201).json({msg: "Transaksi ditambahkan."});
+    }
+    catch(error) {
+        console.log(error.message);
+    }
+}
 /*const hasil = hitung_tarif(
     Transaksi.waktu_masuk,
     new Date(),
