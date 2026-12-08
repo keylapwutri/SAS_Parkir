@@ -26,7 +26,6 @@ export default function GateKeluar({ data, actions, user }) {
   const [remaining, setRemaining] = useState(5);
 
   const [qrisOpen, setQrisOpen] = useState(false);
-  const [printRequested, setPrintRequested] = useState(false);
 
   // Mendapatkan data tarif transaksi
   const getTariff = (transaction) => {
@@ -80,47 +79,42 @@ export default function GateKeluar({ data, actions, user }) {
     return () => clearInterval(interval);
   }, [gateOpen]);
 
-  // Cetak struk otomatis setelah tombol buka gate ditekan
-  useEffect(() => {
-    if (!printRequested || !receipt) return;
-
-    const timer = setTimeout(() => {
-      window.print();
-      setPrintRequested(false);
-    }, 700);
-
-    return () => clearTimeout(timer);
-  }, [printRequested, receipt]);
-
-  // Mencari kendaraan yang masih parkir
-  const search = (e) => {
-    e.preventDefault();
-
-    if (gateOpen) {
-      alert("Gate sedang terbuka. Tunggu sampai gate tertutup.");
-      return;
-    }
-
+  // Daftar transaksi aktif yang berasal langsung dari database backend.
+  const activeTransactions = (data.transactions || []).filter(t => t.status === "Masuk");
+  const visibleActiveTransactions = activeTransactions.filter(t => {
     const keyword = query.trim().toLowerCase();
+    if (!keyword) return true;
+    return String(t.nomor_polisi || "").toLowerCase().includes(keyword) ||
+      String(t.id_parkir || "").toLowerCase().includes(keyword);
+  });
 
-    const item = data.transactions.find(
-      t =>
-        t.status === "Masuk" &&
-        (
-          String(t.id_parkir || "").toLowerCase() === keyword ||
-          String(t.nomor_polisi || "").toLowerCase() === keyword
-        )
-    );
-
-    setFound(item || null);
+  const chooseTransaction = item => {
+    if (gateOpen) return;
+    setFound(item);
+    setQuery(item.nomor_polisi || item.id_parkir || "");
     setReceipt(null);
     setPaymentState("idle");
     setTotal(0);
     setHours(0);
     setDailyLimit(0);
     setQrisOpen(false);
+  };
 
-    if (!item) {
+  const search = (e) => {
+    e.preventDefault();
+    if (gateOpen) {
+      alert("Gate sedang terbuka. Tunggu sampai gate tertutup.");
+      return;
+    }
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return;
+    const item = activeTransactions.find(t =>
+      String(t.id_parkir || "").toLowerCase() === keyword ||
+      String(t.nomor_polisi || "").toLowerCase() === keyword
+    ) || visibleActiveTransactions[0];
+    if (item) chooseTransaction(item);
+    else {
+      setFound(null);
       alert("Transaksi aktif tidak ditemukan.");
     }
   };
@@ -198,6 +192,7 @@ export default function GateKeluar({ data, actions, user }) {
         id_petugas_keluar: user.id,
         nama_petugas_keluar: user.nama_lengkap
       };
+      completedTransaction.nama_petugas_keluar = completedTransaction.nama_petugas_keluar || user.nama_lengkap;
 
       actions.addLog(
         user.id,
@@ -223,7 +218,8 @@ export default function GateKeluar({ data, actions, user }) {
 
     setRemaining(5);
     setGateOpen(true);
-    setPrintRequested(true);
+    // Panggil dialog cetak langsung dari klik petugas agar tidak tertahan popup blocker.
+    window.print();
   };
 
   const { hourlyRate, maxDailyRate } = found
@@ -477,6 +473,40 @@ export default function GateKeluar({ data, actions, user }) {
         }
 
         /* AREA CETAK STRUK SAJA */
+        .active-parking-scroll {
+          display: grid;
+          gap: 8px;
+          max-height: 300px;
+          overflow-y: auto;
+          padding-right: 4px;
+        }
+        .active-parking-item {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          text-align: left;
+          padding: 12px 14px;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          background: #fff;
+          cursor: pointer;
+          color: inherit;
+        }
+        .active-parking-item:hover,
+        .active-parking-item.selected {
+          border-color: #2563eb;
+          background: #eff6ff;
+        }
+        .active-parking-item:disabled { opacity: .6; cursor: not-allowed; }
+        .active-parking-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: #eff6ff; color: #2563eb; flex: 0 0 auto; }
+        .active-parking-main, .active-parking-meta { display: grid; gap: 3px; }
+        .active-parking-main { flex: 1; min-width: 0; }
+        .active-parking-main small, .active-parking-meta small { color: #64748b; font-size: 12px; }
+        .active-parking-meta { text-align: right; }
+        .active-parking-meta b { font-size: 12px; }
+        .active-parking-empty { padding: 20px; }
+
         @media print {
           @page {
             size: 80mm auto;
@@ -643,7 +673,14 @@ export default function GateKeluar({ data, actions, user }) {
             className="gate-input"
             placeholder="Contoh: PK1234567 atau B 1234 ABC"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => {
+              setQuery(e.target.value);
+              setFound(null);
+              setPaymentState("idle");
+              setQrisOpen(false);
+              setTotal(0);
+              setHours(0);
+            }}
             required
             disabled={gateOpen}
           />
@@ -658,6 +695,45 @@ export default function GateKeluar({ data, actions, user }) {
           </button>
 
         </form>
+      </div>
+
+      {/* DAFTAR KENDARAAN AKTIF */}
+      <div className="content-card active-parking-list">
+        <div className="gate-form-heading">
+          <div className="gate-heading-icon"><CarFront size={24} /></div>
+          <div>
+            <h3>Kendaraan Sedang Parkir</h3>
+            <p>Pilih langsung dari daftar atau ketik nomor polisi pada kolom pencarian di atas.</p>
+          </div>
+          <span className="pill pill-blue">{activeTransactions.length} aktif</span>
+        </div>
+
+        <div className="active-parking-scroll">
+          {visibleActiveTransactions.map(item => (
+            <button
+              type="button"
+              key={item.id_transaksi}
+              className={`active-parking-item ${found?.id_transaksi === item.id_transaksi ? "selected" : ""}`}
+              onClick={() => chooseTransaction(item)}
+              disabled={gateOpen}
+            >
+              <span className="active-parking-icon"><CarFront size={19} /></span>
+              <span className="active-parking-main">
+                <strong>{item.nomor_polisi}</strong>
+                <small>{item.jenis_kendaraan} · {item.nama_area || "Area belum tersedia"}</small>
+              </span>
+              <span className="active-parking-meta">
+                <b>{item.id_parkir}</b>
+                <small>{item.waktu_masuk}</small>
+              </span>
+            </button>
+          ))}
+          {!visibleActiveTransactions.length && (
+            <div className="empty active-parking-empty">
+              {activeTransactions.length ? "Tidak ada kendaraan yang cocok dengan pencarian." : "Belum ada kendaraan yang sedang parkir."}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* RINCIAN KENDARAAN */}

@@ -11,7 +11,11 @@ import {
 
 export default function GateMasuk({ data, actions, user }) {
   const [plat, setPlat] = useState("");
+  const [newPlat, setNewPlat] = useState("");
+  const [newJenis, setNewJenis] = useState("Motor");
   const [jenis, setJenis] = useState("Motor");
+  const [savingVehicle, setSavingVehicle] = useState(false);
+  const [savingEntry, setSavingEntry] = useState(false);
   const [area, setArea] = useState(
     data.areas.find(a => a.terisi < a.kapasitas)?.id || ""
   );
@@ -70,6 +74,37 @@ export default function GateMasuk({ data, actions, user }) {
     }
   }, [data.areas]);
 
+  const registeredVehicles = [...(data.vehicles || [])].sort((a, b) =>
+    String(a.nomor_polisi || "").localeCompare(String(b.nomor_polisi || ""))
+  );
+
+  const selectedVehicle = registeredVehicles.find(
+    vehicle => String(vehicle.nomor_polisi || "").trim().toUpperCase() === plat.trim().toUpperCase()
+  );
+
+  const addVehicle = async (e) => {
+    e.preventDefault();
+    const normalized = newPlat.trim().toUpperCase();
+    if (!normalized) return alert("Nomor polisi wajib diisi.");
+
+    setSavingVehicle(true);
+    try {
+      const created = await actions.createVehicle({
+        nomor_polisi: normalized,
+        jenis_kendaraan: newJenis
+      });
+      setPlat(created.nomor_polisi);
+      setJenis(created.jenis_kendaraan);
+      setNewPlat("");
+      actions.addLog(user.id, `Menambahkan kendaraan ${normalized}`);
+      alert(`Kendaraan ${normalized} berhasil didaftarkan.`);
+    } catch (error) {
+      alert(error.message || "Gagal menambahkan kendaraan.");
+    } finally {
+      setSavingVehicle(false);
+    }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
 
@@ -78,80 +113,40 @@ export default function GateMasuk({ data, actions, user }) {
       return;
     }
 
-    const normalized = plat.trim().toUpperCase();
-
-    if (!normalized) {
-      alert("Nomor polisi wajib diisi.");
+    if (!selectedVehicle) {
+      alert("Pilih nomor polisi yang sudah terdaftar. Jika belum terdaftar, tambahkan kendaraan pada form di atas.");
       return;
     }
 
-    if (data.transactions.some(
-      transaction =>
-        String(transaction.nomor_polisi || "").trim().toUpperCase() === normalized &&
-        transaction.status === "Masuk"
+    const selectedArea = data.areas.find(item => String(item.id) === String(area));
+    if (!selectedArea || Number(selectedArea.terisi) >= Number(selectedArea.kapasitas)) {
+      alert("Area parkir penuh atau tidak tersedia.");
+      return;
+    }
+
+    if (data.transactions.some(transaction =>
+      String(transaction.id_kendaraan) === String(selectedVehicle.id_kendaraan) &&
+      transaction.status === "Masuk"
     )) {
       alert("Kendaraan ini masih tercatat berada di area parkir.");
       return;
     }
 
-    const selectedArea = data.areas.find(
-      item => String(item.id) === String(area)
-    );
-
-    if (
-      !selectedArea ||
-      Number(selectedArea.terisi) >= Number(selectedArea.kapasitas)
-    ) {
-      alert("Area parkir penuh atau tidak tersedia.");
-      return;
-    }
-
-    const tariff = data.tariffs.find(
-      item => item.jenis_kendaraan === jenis
-    );
-
-    if (!tariff) {
-      alert("Tarif kendaraan belum tersedia.");
-      return;
-    }
-
-    const hourlyRate = Number(tariff.biaya_tarif);
-    const dailyRate = Number(tariff.maksimal_harian || 0);
-
-    if (!Number.isFinite(hourlyRate) || hourlyRate <= 0) {
-      alert("Tarif per jam tidak valid. Periksa pengaturan tarif.");
-      return;
-    }
-
-    if (!Number.isFinite(dailyRate) || dailyRate < 0) {
-      alert("Maksimal tarif harian tidak valid.");
-      return;
-    }
-
+    setSavingEntry(true);
     try {
-      // Pencatatan kendaraan dan penambahan slot dilakukan melalui backend/database.
       const transaction = await actions.registerParkingEntry({
-        nomor_polisi: normalized,
-        jenis_kendaraan: jenis,
+        id_kendaraan: selectedVehicle.id_kendaraan,
         id_area: selectedArea.id_area || selectedArea.id
       });
 
-      if (!transaction) {
-        throw new Error("Transaksi masuk berhasil dikirim, tetapi data karcis tidak ditemukan.");
-      }
+      if (!transaction) throw new Error("Transaksi berhasil dikirim, tetapi data karcis tidak ditemukan.");
 
-      actions.addLog(
-        user.id,
-        `Mencatat kendaraan masuk ${normalized}`
-      );
-
+      actions.addLog(user.id, `Mencatat kendaraan masuk ${selectedVehicle.nomor_polisi}`);
       setTicket({
         ...transaction,
-        nomor_polisi: transaction.nomor_polisi || normalized,
-        jenis_kendaraan: transaction.jenis_kendaraan || jenis,
+        nomor_polisi: transaction.nomor_polisi || selectedVehicle.nomor_polisi,
+        jenis_kendaraan: transaction.jenis_kendaraan || selectedVehicle.jenis_kendaraan,
         nama_area: transaction.nama_area || selectedArea.nama_area,
-        biaya_tarif: transaction.biaya_tarif || hourlyRate,
-        maksimal_harian: transaction.maksimal_harian || dailyRate,
         nama_petugas_masuk: user.nama_lengkap
       });
       setPlat("");
@@ -161,6 +156,8 @@ export default function GateMasuk({ data, actions, user }) {
     } catch (error) {
       console.error("Gagal mencatat kendaraan masuk:", error);
       alert(error.message || "Gagal mencatat kendaraan masuk. Periksa koneksi backend.");
+    } finally {
+      setSavingEntry(false);
     }
   };
 
@@ -407,98 +404,98 @@ export default function GateMasuk({ data, actions, user }) {
       </div>
 
       <div className="content-card gate-form-card">
-
         <div className="gate-form-heading">
-          <div className="gate-heading-icon">
-            <CarFront size={25} />
-          </div>
-
+          <div className="gate-heading-icon"><CarFront size={25} /></div>
           <div>
-            <h3>Form Kendaraan Masuk</h3>
-            <p>
-              Lengkapi data kendaraan untuk membuat
-              karcis parkir.
-            </p>
+            <h3>Tambah Kendaraan</h3>
+            <p>Daftarkan nomor polisi agar bisa digunakan kembali pada kunjungan berikutnya.</p>
+          </div>
+        </div>
+
+        <form className="gate-form" onSubmit={addVehicle}>
+          <div className="gate-form-two">
+            <div>
+              <label>Nomor Polisi</label>
+              <input className="gate-input" placeholder="Contoh: B 1234 ABC" value={newPlat}
+                onChange={e => setNewPlat(e.target.value.toUpperCase())} required disabled={savingVehicle || gateOpen} />
+            </div>
+            <div>
+              <label>Jenis Kendaraan</label>
+              <select className="gate-input" value={newJenis} onChange={e => setNewJenis(e.target.value)} disabled={savingVehicle || gateOpen}>
+                <option value="Motor">Motor</option>
+                <option value="Mobil">Mobil</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" className="btn btn-light gate-submit" disabled={savingVehicle || gateOpen}>
+            {savingVehicle ? "Menyimpan..." : "Tambah Kendaraan"}
+          </button>
+        </form>
+      </div>
+
+      <div className="content-card gate-form-card">
+        <div className="gate-form-heading">
+          <div className="gate-heading-icon"><Ticket size={25} /></div>
+          <div>
+            <h3>Kendaraan Masuk</h3>
+            <p>Pilih nomor polisi yang sudah terdaftar, lalu tentukan area parkir.</p>
           </div>
         </div>
 
         <form className="gate-form" onSubmit={submit}>
-
           <div>
-            <label>Nomor Polisi</label>
-
-            <input
-              className="gate-input"
-              placeholder="Contoh: B 1234 ABC"
-              value={plat}
-              onChange={e => setPlat(e.target.value)}
-              required
-              disabled={gateOpen}
-            />
+            <label>Cari / Pilih Nomor Polisi</label>
+            <input className="gate-input" list="registered-plates" placeholder="Ketik nomor polisi untuk mencari..."
+              value={plat} onChange={e => {
+                const value = e.target.value.toUpperCase();
+                setPlat(value);
+                const match = registeredVehicles.find(v => String(v.nomor_polisi).toUpperCase() === value.trim());
+                if (match) setJenis(match.jenis_kendaraan);
+              }} required disabled={gateOpen} />
+            <datalist id="registered-plates">
+              {registeredVehicles.map(vehicle => (
+                <option key={vehicle.id_kendaraan} value={vehicle.nomor_polisi}>
+                  {vehicle.jenis_kendaraan}
+                </option>
+              ))}
+            </datalist>
+            {selectedVehicle ? (
+              <p className="gate-helper" style={{ marginTop: 7, color: "#15803d" }}>
+                Kendaraan terdaftar · {selectedVehicle.jenis_kendaraan}
+              </p>
+            ) : (
+              <p className="gate-helper" style={{ marginTop: 7 }}>
+                {plat ? "Nomor polisi belum terdaftar. Tambahkan kendaraan terlebih dahulu." : `${registeredVehicles.length} kendaraan tersedia dalam database.`}
+              </p>
+            )}
           </div>
 
           <div className="gate-form-two">
-
             <div>
               <label>Jenis Kendaraan</label>
-
-              <select
-                className="gate-input"
-                value={jenis}
-                onChange={e => setJenis(e.target.value)}
-                disabled={gateOpen}
-              >
-                <option>Motor</option>
-                <option>Mobil</option>
-                <option>Lainnya</option>
-              </select>
+              <input className="gate-input" value={selectedVehicle?.jenis_kendaraan || jenis} readOnly />
             </div>
-
             <div>
               <label>Area Parkir</label>
-
-              <select
-                className="gate-input"
-                value={area}
-                onChange={e => setArea(e.target.value)}
-                required
-                disabled={gateOpen}
-              >
+              <select className="gate-input" value={area} onChange={e => setArea(e.target.value)} required disabled={gateOpen}>
                 <option value="">Pilih Area Parkir</option>
-
                 {availableAreas.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.nama_area} — sisa{" "}
-                    {a.kapasitas - a.terisi} slot
+                    {a.nama_area} — sisa {a.kapasitas - a.terisi} slot
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="btn btn-primary gate-submit"
-            disabled={availableAreas.length === 0 || gateOpen}
-          >
+          <button type="submit" className="btn btn-primary gate-submit"
+            disabled={availableAreas.length === 0 || gateOpen || savingEntry || !selectedVehicle}>
             <Ticket size={18} />
-            {gateOpen
-              ? `Gate Terbuka (${remaining} detik)`
-              : "Buka Gate/Cetak Karcis"}
+            {savingEntry ? "Memproses..." : gateOpen ? `Gate Terbuka (${remaining} detik)` : "Buka Gate / Cetak Karcis"}
           </button>
-
-          {gateOpen && (
-            <p className="gate-warning">
-              Gate sedang terbuka. Tunggu sampai palang menutup kembali.
-            </p>
-          )}
-
-          {availableAreas.length === 0 && (
-            <p className="gate-warning">
-              Semua area parkir sedang penuh.
-            </p>
-          )}
-
+          {gateOpen && <p className="gate-warning">Gate sedang terbuka. Tunggu sampai palang menutup kembali.</p>}
+          {availableAreas.length === 0 && <p className="gate-warning">Semua area parkir sedang penuh.</p>}
         </form>
       </div>
 
@@ -534,7 +531,7 @@ export default function GateMasuk({ data, actions, user }) {
             <hr />
 
             <p>
-              ID Parkir: <b>{ticket.id_parkir}</b>
+              ID Parkir: <b>{ticket.id_parkir || `PK${String(ticket.id_transaksi || "").padStart(6, "0")}`}</b>
             </p>
 
             <p>

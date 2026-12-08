@@ -42,7 +42,7 @@ const initialData = {
       nama_pengguna: "petugas",
       password: "2dad904f71aa0dcf6ea1addaa084a5865ffe448e4d3f900668e1cc7e7b6153d7",
       role: "Petugas",
-      status_aktif: false
+      status_aktif: "Aktif"
     },
     {
       id: "id003",
@@ -50,7 +50,7 @@ const initialData = {
       nama_pengguna: "owner",
       password: "43a0d17178a9d26c9e0fe9a74b0b45e38d32f27aed887a008a54bf6e033bf7b9",
       role: "Owner",
-      status_aktif: false
+      status_aktif: "Aktif"
     }
   ],
 
@@ -125,7 +125,10 @@ const readStore = () => {
       ...savedUsers.filter(
         user => user.id !== admin.id && user.role !== "Admin"
       )
-    ];
+    ].map(user => ({
+      ...user,
+      status_aktif: "Offline"
+    }));
 
     return {
       ...initialData,
@@ -215,15 +218,6 @@ const normalizeVehicle = vehicle => ({
   id: String(vehicle.id_kendaraan),
   id_kendaraan: Number(vehicle.id_kendaraan),
   jenis_kendaraan: titleCase(vehicle.jenis_kendaraan)
-});
-
-const normalizeUser = user => ({
-  id: String(user.id_pengguna ?? user.id),
-  id_pengguna: Number(user.id_pengguna ?? user.id),
-  nama_lengkap: user.nama_lengkap || "",
-  nama_pengguna: user.nama_pengguna || "",
-  role: titleCase(user.role),
-  status_aktif: user.status_aktif === true || user.status_aktif === 1 || user.status_aktif === "1",
 });
 
 const normalizeTransaction = transaction => {
@@ -350,14 +344,6 @@ export default function App() {
     return { areas, tariffs, vehicles, transactions };
   }, []);
 
-  // Daftar pengguna dan status aktif selalu dibaca dari database backend.
-  const refreshUsers = useCallback(async () => {
-    const result = await apiRequest("/pengguna");
-    const users = (Array.isArray(result) ? result : []).map(normalizeUser);
-    setData(old => ({ ...old, users }));
-    return users;
-  }, []);
-
   // ======================================
   // LOGIN MELALUI BACKEND
   // ======================================
@@ -395,7 +381,7 @@ export default function App() {
         nama_lengkap: payload.nama_lengkap,
         nama_pengguna: payload.nama_pengguna,
         role: roleMap[String(payload.role).toLowerCase()],
-        status_aktif: true
+        status_aktif: "Aktif"
       };
 
       if (!loggedUser.role) {
@@ -405,7 +391,7 @@ export default function App() {
 
       // Muat data dari database setelah token tersimpan.
       // Dengan demikian dashboard dan halaman gate tidak memakai data dummy/localStorage.
-      await Promise.all([refreshParkingData(), refreshUsers()]);
+      await refreshParkingData();
 
       setUser(loggedUser);
       setActivePage("dashboard");
@@ -417,38 +403,17 @@ export default function App() {
     }
   };
 
-  // Logout mengirim token ke backend agar status_aktif di database kembali false.
-  const logout = async () => {
-    try {
-      await apiRequest("/logout", { method: "POST" });
-    } catch (error) {
-      console.error("Status logout backend tidak berhasil diperbarui:", error);
-    } finally {
-      removeToken();
-      setUser(null);
-      setActivePage("dashboard");
-    }
+  // ======================================
+  // LOGOUT FRONTEND
+  // Endpoint logout backend belum memakai middleware verifyToken,
+  // sehingga untuk tahap ini token dihapus dari frontend saja.
+  // ======================================
+
+  const logout = () => {
+    removeToken();
+    setUser(null);
+    setActivePage("dashboard");
   };
-
-  // Saat Admin membuka aplikasi, status pengguna diperbarui berkala dari backend.
-  useEffect(() => {
-    if (!user || user.role !== "Admin") return undefined;
-    refreshUsers().catch(error => console.error("Gagal memperbarui status pengguna:", error));
-    const timer = window.setInterval(() => {
-      refreshUsers().catch(error => console.error("Gagal memperbarui status pengguna:", error));
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [user, refreshUsers]);
-
-  // Dashboard Petugas memantau perubahan area/kapasitas dari Admin secara berkala.
-  useEffect(() => {
-    if (!user || user.role !== "Petugas" || activePage !== "dashboard") return undefined;
-    refreshParkingData().catch(error => console.error("Gagal memperbarui data parkir:", error));
-    const timer = window.setInterval(() => {
-      refreshParkingData().catch(error => console.error("Gagal memperbarui data parkir:", error));
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [user, activePage, refreshParkingData]);
 
   // ======================================
   // ACTIONS UNTUK SEMUA HALAMAN
@@ -463,74 +428,6 @@ export default function App() {
         ...old,
         users
       })),
-
-    refreshUsers,
-
-    createArea: async payload => {
-      await apiRequest("/area", {
-        method: "POST",
-        body: JSON.stringify({
-          nama_area: payload.nama_area,
-          kapasitas: Number(payload.kapasitas),
-          terisi: Number(payload.terisi || 0),
-          status: true
-        })
-      });
-      const refreshed = await refreshParkingData();
-      return refreshed.areas;
-    },
-
-    updateArea: async (id, payload) => {
-      await apiRequest(`/area/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          nama_area: payload.nama_area,
-          kapasitas: Number(payload.kapasitas),
-          terisi: Number(payload.terisi || 0),
-          status: true
-        })
-      });
-      const refreshed = await refreshParkingData();
-      return refreshed.areas;
-    },
-
-    deleteArea: async id => {
-      await apiRequest(`/area/${id}`, { method: "DELETE" });
-      const refreshed = await refreshParkingData();
-      return refreshed.areas;
-    },
-
-    createUser: async payload => {
-      await apiRequest("/pengguna", {
-        method: "POST",
-        body: JSON.stringify({
-          nama_lengkap: payload.nama_lengkap,
-          nama_pengguna: payload.nama_pengguna,
-          password: payload.password,
-          role: "petugas",
-          status_aktif: false
-        })
-      });
-      return refreshUsers();
-    },
-
-    updateUser: async (id, payload) => {
-      const body = {
-        nama_lengkap: payload.nama_lengkap,
-        nama_pengguna: payload.nama_pengguna
-      };
-      if (payload.password) body.password = payload.password;
-      await apiRequest(`/pengguna/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(body)
-      });
-      return refreshUsers();
-    },
-
-    deleteUser: async id => {
-      await apiRequest(`/pengguna/${id}`, { method: "DELETE" });
-      return refreshUsers();
-    },
 
     setTariffs: tariffs =>
       setData(old => ({
@@ -558,62 +455,76 @@ export default function App() {
 
     refreshParkingData,
 
-    registerParkingEntry: async ({ nomor_polisi, jenis_kendaraan, id_area }) => {
+    createVehicle: async ({ nomor_polisi, jenis_kendaraan }) => {
       const plate = String(nomor_polisi || "").trim().toUpperCase();
-      const vehicleType = String(jenis_kendaraan || "").toLowerCase();
+      const vehicleType = String(jenis_kendaraan || "").trim().toLowerCase();
+      if (!plate) throw new Error("Nomor polisi wajib diisi.");
+      if (!["motor", "mobil", "lainnya"].includes(vehicleType)) {
+        throw new Error("Jenis kendaraan tidak valid.");
+      }
 
-      // Selalu periksa daftar kendaraan terbaru agar plat yang sudah terdaftar tidak dibuat ulang.
-      let vehicleRows = await apiRequest("/kendaraan");
-      let vehicle = (Array.isArray(vehicleRows) ? vehicleRows : []).find(
+      let rows = await apiRequest("/kendaraan");
+      let existing = (Array.isArray(rows) ? rows : []).find(
         item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
       );
+      if (existing) {
+        throw new Error(`Nomor polisi ${plate} sudah terdaftar sebagai ${titleCase(existing.jenis_kendaraan)}.`);
+      }
 
-      if (!vehicle) {
+      await apiRequest("/kendaraan", {
+        method: "POST",
+        body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: vehicleType })
+      });
+
+      const refreshed = await refreshParkingData();
+      const created = refreshed.vehicles.find(
+        item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
+      );
+      if (!created) throw new Error("Kendaraan belum muncul dari database setelah disimpan.");
+      return created;
+    },
+
+    registerParkingEntry: async ({ id_kendaraan, nomor_polisi, jenis_kendaraan, id_area }) => {
+      let rows = await apiRequest("/kendaraan");
+      let vehicle = (Array.isArray(rows) ? rows : []).find(item =>
+        id_kendaraan
+          ? Number(item.id_kendaraan) === Number(id_kendaraan)
+          : String(item.nomor_polisi || "").trim().toUpperCase() === String(nomor_polisi || "").trim().toUpperCase()
+      );
+
+      if (!vehicle && nomor_polisi) {
+        const plate = String(nomor_polisi).trim().toUpperCase();
+        const vehicleType = String(jenis_kendaraan || "").trim().toLowerCase();
         await apiRequest("/kendaraan", {
           method: "POST",
-          body: JSON.stringify({
-            nomor_polisi: plate,
-            jenis_kendaraan: vehicleType
-          })
+          body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: vehicleType })
         });
-
-        vehicleRows = await apiRequest("/kendaraan");
-        vehicle = (Array.isArray(vehicleRows) ? vehicleRows : []).find(
+        rows = await apiRequest("/kendaraan");
+        vehicle = (Array.isArray(rows) ? rows : []).find(
           item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
         );
       }
 
-      if (!vehicle) {
-        throw new Error("Data kendaraan berhasil dikirim, tetapi tidak ditemukan kembali dari database.");
+      if (!vehicle) throw new Error("Kendaraan tidak ditemukan. Daftarkan kendaraan terlebih dahulu.");
+      if (jenis_kendaraan && String(vehicle.jenis_kendaraan).toLowerCase() !== String(jenis_kendaraan).toLowerCase()) {
+        throw new Error(`Nomor polisi ${vehicle.nomor_polisi} terdaftar sebagai ${titleCase(vehicle.jenis_kendaraan)}.`);
       }
-
-      if (String(vehicle.jenis_kendaraan).toLowerCase() !== vehicleType) {
-        throw new Error(
-          `Nomor polisi ${plate} sudah terdaftar sebagai ${titleCase(vehicle.jenis_kendaraan)}. Jenis kendaraan pada formulir harus disesuaikan.`
-        );
-      }
+      if (!id_area) throw new Error("Pilih area parkir terlebih dahulu.");
 
       const entryResult = await apiRequest("/transaksi", {
         method: "POST",
-        body: JSON.stringify({
-          id_kendaraan: vehicle.id_kendaraan,
-          id_area: Number(id_area)
-        })
+        body: JSON.stringify({ id_kendaraan: Number(vehicle.id_kendaraan), id_area: Number(id_area) })
       });
-
       const refreshed = await refreshParkingData();
       const createdId = entryResult?.data?.id_transaksi;
-      const created = refreshed.transactions.find(
-        item => Number(item.id_transaksi) === Number(createdId)
-      );
-
-      return created || normalizeTransaction({
+      const created = refreshed.transactions.find(item => Number(item.id_transaksi) === Number(createdId));
+      if (created) return created;
+      if (!entryResult?.data) throw new Error("Backend tidak mengembalikan data transaksi.");
+      return normalizeTransaction({
         ...entryResult.data,
         kendaraan: vehicle,
-        area: refreshed.areas.find(area => Number(area.id_area) === Number(id_area)),
-        tarif: refreshed.tariffs.find(
-          tariff => tariff.jenis_kendaraan.toLowerCase() === vehicleType
-        )
+        area: refreshed.areas.find(item => Number(item.id_area) === Number(id_area)),
+        tarif: refreshed.tariffs.find(item => item.jenis_kendaraan.toLowerCase() === String(vehicle.jenis_kendaraan).toLowerCase())
       });
     },
 
@@ -633,7 +544,7 @@ export default function App() {
 
     money
 
-  }), [addLog, refreshParkingData, refreshUsers]);
+  }), [addLog, refreshParkingData]);
 
   // ======================================
   // CEK LOGIN
