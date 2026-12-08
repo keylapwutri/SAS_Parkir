@@ -7,6 +7,7 @@ import RouterKendaraan from "./routes/kendaraan_router.js"
 import RouterTransaksi from "./routes/transaksi_router.js"
 import RouterLog from "./routes/log_router.js"
 import RouterAuth from "./routes/auth_router.js"
+import RouterLaporan from "./routes/laporan_route.js"
 
 import "./models/associations.js"
 
@@ -20,5 +21,6 @@ app.use(RouterKendaraan);
 app.use(RouterTransaksi);
 app.use(RouterLog);
 app.use(RouterAuth);
+app.use(RouterLaporan);
 
 app.listen(5000, ()=> console.log('Server Aplikasi ParkirPK Berjalan.'));

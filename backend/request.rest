@@ -113,7 +113,7 @@ POST http://localhost:5000/login
 Content-Type: application/json
 
 {
-  "nama_pengguna": "dumpetugas",
+  "nama_pengguna": "owner123",
   "password": "12345"
 }
 
@@ -138,3 +138,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZF9wZW5nZ3VuYSI6O
   "metode_pembayaran": "QRIS",
   "status_transaksi": "masuk"
 }
+
+###
+GET http://localhost:5000/laporan/transaksi?id_area=1
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZF9wZW5nZ3VuYSI6OSwibmFtYV9sZW5na2FwIjoiUGVtaWxpayBQYXJraXIiLCJuYW1hX3BlbmdndW5hIjoib3duZXIxMjMiLCJyb2xlIjoib3duZXIiLCJpYXQiOjE3OTY3MjI2NzEsImV4cCI6MTc5NjgwOTA3MX0.ubxptxbjRSbmXy3-zbHZ5yZjvKgZshmwwF7xdFv99yg
