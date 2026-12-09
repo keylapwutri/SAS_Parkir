@@ -1,6 +1,8 @@
+import database from "../config/database.js";
 import Kendaraan from "../models/kendaraan_model.js";
 import Pengguna from "../models/pengguna_model.js";
 import Log_aktivitas from "../models/log_model.js";
+import { handleError } from "../services/error_handler.js";
 
 export const get_semua_kendaraan = async(req, res) =>{
     try {
@@ -24,63 +26,159 @@ export const get_kendaraan = async(req, res) =>{
     }
 }
 
-export const tambah_kendaraan = async(req, res) =>{
+
+export const tambah_kendaraan = async (req, res) => {
+    const t = await database.transaction();
+
     try {
-        await Kendaraan.create(req.body);
+        // Pastikan pengguna sudah teridentifikasi
+        const id_pengguna = req.user?.id_pengguna;
 
-        await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Menambahkan kendaraan ${Kendaraan.nomor_polisi}` 
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan. Silakan login kembali."
+            });
+        }
+
+        // Tambahkan kendaraan
+        const kendaraan = await Kendaraan.create(req.body, {
+            transaction: t
         });
-        res.status(201).json({msg: "Kendaraan ditambahkan."});
-    } catch (error) {
-        console.log(error.message);
-    }
-}
 
-export const update_kendaraan = async(req, res) =>{
+        // Catat aktivitas
+        await Log_aktivitas.create({
+            id_pengguna,
+            aktivitas: `Menambahkan kendaraan ${kendaraan.nomor_polisi}`
+        }, {
+            transaction: t
+        });
+
+        // Simpan semua perubahan
+        await t.commit();
+
+        return res.status(201).json({
+            msg: "Kendaraan ditambahkan."
+        });
+
+    } catch (error) {
+        await t.rollback();
+
+        console.log(error);
+
+        return handleError(
+            res,
+            error,
+            "Gagal menambahkan kendaraan."
+        );
+    }
+};
+
+
+
+export const update_kendaraan = async (req, res) => {
+    const t = await database.transaction();
+
     try {
-        await Kendaraan.update(req.body, {
-            where: {
-                id_kendaraan: req.params.id
-            }
+        const id_pengguna = req.user?.id_pengguna;
+
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan. Silakan login kembali."
+            });
+        }
+
+        // Cari kendaraan
+        const kendaraan = await Kendaraan.findByPk(req.params.id, {
+            transaction: t
         });
 
-        await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Memperbarui kendaraan ${Kendaraan.nomor_polisi}` 
+        if (!kendaraan) {
+            await t.rollback();
+            return res.status(404).json({
+                msg: "Kendaraan tidak ditemukan."
+            });
+        }
+
+        // Perbarui kendaraan
+        await kendaraan.update(req.body, {
+            transaction: t
         });
-        res.status(200).json({msg: "Kendaraan diperbarui."});
+
+        // Catat aktivitas
+        await Log_aktivitas.create({
+            id_pengguna,
+            aktivitas: `Memperbarui kendaraan ${kendaraan.nomor_polisi}`
+        }, {
+            transaction: t
+        });
+
+        await t.commit();
+
+        return res.status(200).json({
+            msg: "Kendaraan diperbarui."
+        });
+
     } catch (error) {
-        console.log(error.message);
+        await t.rollback();
 
-        res.status(400).json({
-            msg: "Gagal memperbarui kendaraan.",
-            error: error.message
-        });
+        console.log(error);
+
+        return handleError(
+            res,
+            error,
+            "Gagal memperbarui kendaraan."
+        );
     }
-}
+};
 
-export const hapus_kendaraan = async(req, res) => {
-    try{
-        await Kendaraan.destroy({
-            where:{
-                id_kendaraan: req.params.id
-            }
-        });
 
+export const hapus_kendaraan = async (req, res) => {
+    const t = await database.transaction();
+
+    try {
+        // Cari kendaraan yang akan dihapus
+        const kendaraan = await Kendaraan.findByPk(
+            req.params.id,
+            { transaction: t }
+        );
+
+        if (!kendaraan) {
+            await t.rollback();
+
+            return res.status(404).json({
+                msg: "Kendaraan tidak ditemukan."
+            });
+        }
+
+        // Catat aktivitas pengguna yang sedang login
         await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Menghapus kendaraan ${Kendaraan.nomor_polisi}` 
+            id_pengguna: req.user.id_pengguna,
+            aktivitas: `Menghapus kendaraan ${kendaraan.nomor_polisi}`
+        }, {
+            transaction: t
         });
-        res.status(201).json({msg: "kendaraan berhasil dihapus."});
-    }
-    catch (error) {
-        console.log(error.message);
 
-        res.status(400).json({
-            msg: "gagal menghapus kendaraan.",
-            error: error.message
-        })
+        // Hapus kendaraan
+        await kendaraan.destroy({
+            transaction: t
+        });
+
+        // Simpan kedua perubahan
+        await t.commit();
+
+        return res.status(200).json({
+            msg: "Kendaraan berhasil dihapus."
+        });
+
+    } catch (error) {
+        await t.rollback();
+
+        return handleError(
+            res,
+            error,
+            "Gagal menghapus kendaraan."
+        );
     }
-}
+};

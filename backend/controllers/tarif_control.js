@@ -1,5 +1,7 @@
+import database from "../config/database.js";
 import Log_aktivitas from "../models/log_model.js";
 import Tarif from "../models/tarif_model.js";
+import { handleError } from "../services/error_handler.js";
 
 export const get_semua_tarif = async(req, res) =>{
     try {
@@ -23,64 +25,174 @@ export const get_tarif = async(req, res) =>{
     }
 }
 
-export const tambah_tarif = async(req, res) => {
+
+export const tambah_tarif = async (req, res) => {
+    let t;
+
     try {
-        await Tarif.create(req.body);
+        t = await database.transaction();
 
+        const id_pengguna = req.user?.id_pengguna;
+
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan."
+            });
+        }
+
+        // Tambahkan tarif
+        const tarif = await Tarif.create(req.body, {
+            transaction: t
+        });
+
+        // Catat aktivitas
         await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Menambahkan harga tarif ${Tarif.jenis_kendaraan}` 
-        });
-        res.status(201).json({msg: "Tarif ditambahkan."});
-    }
-    catch(error) {
-        console.log(error.message);
-    }
-}
-
-export const update_tarif = async(req, res) =>{
-    try {
-        await Tarif.update(req.body, {
-            where: {
-                id_tarif: req.params.id
-            }
+            id_pengguna,
+            aktivitas: `Menambahkan tarif kendaraan ${tarif.jenis_kendaraan}`
+        }, {
+            transaction: t
         });
 
-        await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Memperbarui harga tarif ${Tarif.jenis_kendaraan}` 
+        await t.commit();
+
+        return res.status(201).json({
+            msg: "Tarif ditambahkan."
         });
-        res.status(200).json({msg: "Tarif diperbarui."});
+
     } catch (error) {
-        console.log(error.message);
+        if (t && !t.finished) await t.rollback();
 
-        res.status(400).json({
-            msg: "Gagal memperbarui tarif.",
-            error: error.message
-        });
+        console.log(error);
+
+        return handleError(
+            res,
+            error,
+            "Gagal menambahkan tarif."
+        );
     }
-}
+};
 
-export const hapus_tarif = async(req, res) => {
-    try{
+
+
+export const update_tarif = async (req, res) => {
+    let t;
+
+    try {
+        t = await database.transaction();
+
+        const id_pengguna = req.user?.id_pengguna;
+
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan."
+            });
+        }
+
+        // Cari tarif
+        const tarif = await Tarif.findByPk(req.params.id, {
+            transaction: t
+        });
+
+        if (!tarif) {
+            await t.rollback();
+            return res.status(404).json({
+                msg: "Tarif tidak ditemukan."
+            });
+        }
+
+        // Perbarui tarif
+        await tarif.update(req.body, {
+            transaction: t
+        });
+
+        // Catat aktivitas
         await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Menghapus harga tarif ${Tarif.jenis_kendaraan}` 
+            id_pengguna,
+            aktivitas: `Memperbarui tarif kendaraan ${tarif.jenis_kendaraan}`
+        }, {
+            transaction: t
         });
 
-        await Tarif.destroy({
-            where:{
-                id_tarif: req.params.id
-            }
-        });
-        res.status(201).json({msg: "tarif berhasil dihapus."});
-    }
-    catch (error) {
-        console.log(error.message);
+        await t.commit();
 
-        res.status(400).json({
-            msg: "gagal menghapus area.",
-            error: error.message
-        })
+        return res.status(200).json({
+            msg: "Tarif diperbarui."
+        });
+
+    } catch (error) {
+        if (t && !t.finished) await t.rollback();
+
+        console.log(error);
+
+        return handleError(
+            res,
+            error,
+            "Gagal memperbarui tarif."
+        );
     }
-}
+};
+
+
+
+export const hapus_tarif = async (req, res) => {
+    let t;
+
+    try {
+        t = await database.transaction();
+
+        const id_pengguna = req.user?.id_pengguna;
+
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan."
+            });
+        }
+
+        // Cari tarif yang akan dihapus
+        const tarif = await Tarif.findByPk(req.params.id, {
+            transaction: t
+        });
+
+        if (!tarif) {
+            await t.rollback();
+            return res.status(404).json({
+                msg: "Tarif tidak ditemukan."
+            });
+        }
+
+        const jenis_kendaraan = tarif.jenis_kendaraan;
+
+        // Catat aktivitas
+        await Log_aktivitas.create({
+            id_pengguna,
+            aktivitas: `Menghapus tarif kendaraan ${jenis_kendaraan}`
+        }, {
+            transaction: t
+        });
+
+        // Hapus tarif
+        await tarif.destroy({
+            transaction: t
+        });
+
+        await t.commit();
+
+        return res.status(200).json({
+            msg: "Tarif berhasil dihapus."
+        });
+
+    } catch (error) {
+        if (t && !t.finished) await t.rollback();
+
+        console.log(error);
+
+        return handleError(
+            res,
+            error,
+            "Gagal menghapus tarif."
+        );
+    }
+};

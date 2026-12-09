@@ -6,6 +6,7 @@ import Area from "../models/area_model.js";
 import Pengguna from "../models/pengguna_model.js";
 import { hitung_tarif } from "../services/tarif_service.js";
 import Log_aktivitas from "../models/log_model.js";
+import { handleError } from "../services/error_handler.js";
 
 export const get_semua_transaksi = async(req, res) =>{
     try {
@@ -176,8 +177,10 @@ export const tambah_transaksi = async (req, res) => {
         });
 
         await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Melayani transaksi masuk ${Transaksi.id_transaksi}` 
+            id_pengguna: req.user.id_pengguna,
+            aktivitas: `Melayani transaksi masuk ${transaksi.id_transaksi}` 
+        }, {
+            transaction: t
         });
 
         // Tambah jumlah kendaraan di area
@@ -311,8 +314,10 @@ export const update_transaksi = async (req, res) => {
         });
 
         await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Melayani transaksi keluar ${Transaksi.id_transaksi}` 
+            id_pengguna: req.user.id_pengguna,
+            aktivitas: `Melayani transaksi keluar ${transaksi.id_transaksi}` 
+        }, {
+            transaction: t
         });
 
         // Kurangi jumlah kendaraan di area
@@ -349,29 +354,64 @@ export const update_transaksi = async (req, res) => {
     }
 };
 
+
 export const input_transaksi = async (req, res) => {
+    let t;
+
     try {
-        await Transaksi.create(req.body);
+        t = await database.transaction();
 
-        await Log_aktivitas.create({
-            id_pengguna: Pengguna.id_pengguna,
-            aktivitas: `Menambahkan data transaksi baru ${Transaksi.id_transaksi}` 
+        const id_pengguna = req.user?.id_pengguna;
+
+        if (!id_pengguna) {
+            await t.rollback();
+            return res.status(401).json({
+                msg: "ID pengguna tidak ditemukan."
+            });
+        }
+
+        const {
+            id_petugas_masuk,
+            id_petugas_keluar
+        } = req.body;
+
+        if (!id_petugas_masuk || !id_petugas_keluar) {
+            await t.rollback();
+            return res.status(400).json({
+                msg: "Petugas masuk dan petugas keluar wajib diisi."
+            });
+        }
+        // Tambahkan transaksi manual
+        const transaksi = await Transaksi.create({
+            ...req.body,
+            status_transaksi: "selesai"
+        }, {
+            transaction: t
         });
-        res.status(201).json({msg: "Transaksi ditambahkan."});
-    }
-    catch(error) {
-        console.log(error.message);
-    }
-}
-/*const hasil = hitung_tarif(
-    Transaksi.waktu_masuk,
-    new Date(),
-    Tarif.tarif,
-    Tarif.tarif_maksimal
-);
 
-await Transaksi.update({
-    waktu_keluar: new Date(),
-    durasi: hasil.durasi,
-    tarif_total: hasil.tarif_total
-});*/
+        // Catat aktivitas
+        await Log_aktivitas.create({
+            id_pengguna,
+            aktivitas: `Menambahkan data transaksi baru dengan ID ${transaksi.id_transaksi}`
+        }, {
+            transaction: t
+        });
+
+        await t.commit();
+
+        return res.status(201).json({
+            msg: "Transaksi berhasil ditambahkan.",
+            data: transaksi
+        });
+
+    } catch (error) {
+        if (t && !t.finished) await t.rollback();
+
+        console.log(error);
+
+        return res.status(400).json({
+            msg: "Gagal menambahkan transaksi.",
+            error: error.message
+        });
+    }
+};

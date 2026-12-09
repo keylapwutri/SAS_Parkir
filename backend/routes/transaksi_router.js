@@ -4,8 +4,8 @@ import { allowRole, verifyToken } from "../services/auth.js";
 
 const router = express.Router();
 
-router.get("/transaksi", get_semua_transaksi);
-router.get("/transaksi/:id", get_transaksi);
+router.get("/transaksi", verifyToken, get_semua_transaksi);
+router.get("/transaksi/:id", verifyToken, get_transaksi);
 
 router.post("/transaksi", verifyToken, allowRole("petugas"), tambah_transaksi);
 router.post("/transaksi-admin-input", verifyToken, allowRole("admin"), input_transaksi);

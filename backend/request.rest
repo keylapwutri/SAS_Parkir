@@ -94,9 +94,10 @@ DELETE http://localhost:5000/area/2
 ###
 POST http://localhost:5000/kendaraan
 Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZF9wZW5nZ3VuYSI6NSwibmFtYV9sZW5na2FwIjoiRmFpcnV6IEtheXlhc2FoIiwibmFtYV9wZW5nZ3VuYSI6ImFkbWluMSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5NjgwMDkzNSwiZXhwIjoxNzk2ODg3MzM1fQ.DWJb-hrsggoGdv3id0SglPilU9Uo-eGWGfTlHg0BmWo
 
 {
-    "nomor_polisi": "B1415EEL",
+    "nomor_polisi": "E12345CD",
     "jenis_kendaraan": "motor"
 }
 ###
@@ -107,14 +108,18 @@ Content-Type: application/json
     "nomor_polisi": "B3818EUV",
     "jenis_kendaraan": "motor"
 }
+###
+DELETE http://localhost:5000/kendaraan/6
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZF9wZW5nZ3VuYSI6NSwibmFtYV9sZW5na2FwIjoiRmFpcnV6IEtheXlhc2FoIiwibmFtYV9wZW5nZ3VuYSI6ImFkbWluMSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5NjgwMDkzNSwiZXhwIjoxNzk2ODg3MzM1fQ.DWJb-hrsggoGdv3id0SglPilU9Uo-eGWGfTlHg0BmWo
+
 
 ###
 POST http://localhost:5000/login
 Content-Type: application/json
 
 {
-  "nama_pengguna": "owner123",
-  "password": "12345"
+  "nama_pengguna": "admin1",
+  "password": "admin123"
 }
 
 ###
