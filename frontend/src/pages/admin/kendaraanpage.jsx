@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Trash2, Pencil, X } from "lucide-react";
+import { Plus, Trash2, Pencil, X, RefreshCw } from "lucide-react";
 
 export default function KendaraanPage({ data, actions }) {
   const [plat, setPlat] = useState("");
@@ -32,7 +32,7 @@ export default function KendaraanPage({ data, actions }) {
   };
 
   return <div>
-    <div className="page-heading"><h1>Data Kendaraan</h1><p>Kelola data kendaraan yang tercatat dalam sistem.</p></div>
+    <div className="page-heading page-heading-row"><div><h1>Data Kendaraan</h1><p>Kelola data kendaraan yang tercatat dalam sistem.</p></div><button className="btn btn-light" onClick={() => actions.refreshParkingData().catch(error => alert(error.message || "Gagal memuat data kendaraan."))}><RefreshCw size={16}/> Refresh</button></div>
     <div className="content-card"><h3>{editing ? "Edit Kendaraan" : "Tambah Kendaraan"}</h3>
       <form className="inline-form" onSubmit={add}>
         <div><label>Nomor Polisi</label><input placeholder="B 1234 ABC" value={plat} onChange={e => setPlat(e.target.value.toUpperCase())} required /></div>

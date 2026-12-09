@@ -1,8 +1,9 @@
 import React from "react";
-export default function LogAktivitasPage({ data }) {
+import { RefreshCw } from "lucide-react";
+export default function LogAktivitasPage({ data, actions }) {
   const logs = data.logs || [];
   return <div>
-    <div className="page-heading"><h1>Log Aktivitas Sistem</h1><p>Riwayat aktivitas yang dicatat langsung oleh backend.</p></div>
+    <div className="page-heading page-heading-row"><div><h1>Log Aktivitas Sistem</h1><p>Riwayat aktivitas yang dicatat langsung oleh backend.</p></div><button className="btn btn-light" onClick={() => actions.refreshUsersAndLogs().catch(error => alert(error.message || "Gagal memuat log aktivitas."))}><RefreshCw size={16}/> Refresh</button></div>
     <div className="content-card"><div className="table-wrap"><table>
       <thead><tr><th>Nama Pengguna</th><th>Role</th><th>Aktivitas</th><th>Waktu Aktivitas</th></tr></thead>
       <tbody>{logs.map(l => <tr key={l.id_log || l.id}>

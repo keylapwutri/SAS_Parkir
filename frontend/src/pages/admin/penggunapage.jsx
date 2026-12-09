@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Plus, X, Pencil, Trash2, Users, ShieldCheck, UserCheck, UserX, Search } from "lucide-react";
+import { Plus, X, Pencil, Trash2, Users, ShieldCheck, UserCheck, UserX, Search, RefreshCw } from "lucide-react";
 
 const empty = { nama_lengkap: "", nama_pengguna: "", password: "" };
 
@@ -44,14 +44,12 @@ export default function PenggunaPage({ data, actions, user }) {
           nama_pengguna: username,
           password: form.password.trim()
         });
-        actions.addLog(user.id, `Mengubah data akun Petugas ${username}`);
       } else {
         await actions.createUser({
           nama_lengkap: namaLengkap,
           nama_pengguna: username,
           password: form.password
         });
-        actions.addLog(user.id, `Menambahkan akun Petugas ${username}`);
       }
       closeModal();
     } catch (error) {
@@ -71,7 +69,6 @@ export default function PenggunaPage({ data, actions, user }) {
     if (!window.confirm(`Yakin ingin menghapus akun Petugas ${u.nama_lengkap}?`)) return;
     try {
       await actions.deleteUser(u.id_pengguna || u.id);
-      actions.addLog(user.id, `Menghapus akun Petugas ${u.nama_pengguna}`);
     } catch (error) {
       alert(error.message || "Gagal menghapus akun pengguna.");
     }
@@ -85,9 +82,14 @@ export default function PenggunaPage({ data, actions, user }) {
           <h1>Data Pengguna</h1>
           <p>Pantau aktivitas akun dan kelola akses petugas ParkirPK.</p>
         </div>
-        <button className="btn btn-primary users-add" onClick={() => { setForm(empty); setEditing(null); setOpen(true); }}>
-          <Plus size={17} /> Tambah Petugas
-        </button>
+        <div className="button-row">
+          <button className="btn btn-light" onClick={() => actions.refreshUsersAndLogs().catch(error => alert(error.message || "Gagal memuat data pengguna."))}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+          <button className="btn btn-primary users-add" onClick={() => { setForm(empty); setEditing(null); setOpen(true); }}>
+            <Plus size={17} /> Tambah Petugas
+          </button>
+        </div>
       </div>
 
       <div className="users-stats">

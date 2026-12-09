@@ -534,7 +534,7 @@ export default function TarifPage({ data, actions, user }) {
             <input
               type="number"
               min="1"
-              step="500"
+              step="1"
               placeholder="Masukkan tarif per jam"
               value={form.biaya_tarif}
               onChange={e =>
@@ -551,7 +551,7 @@ export default function TarifPage({ data, actions, user }) {
             <input
               type="number"
               min="1"
-              step="500"
+              step="1"
               placeholder="Masukkan maksimal tarif harian"
               value={form.maksimal_harian}
               onChange={e =>

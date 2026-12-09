@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import {
   Plus, Pencil, Trash2, X, MapPin,
-  CarFront, ParkingSquare, CheckCircle2, Layers3
+  CarFront, ParkingSquare, CheckCircle2, Layers3, RefreshCw
 } from "lucide-react";
 
 const empty = {
@@ -111,11 +111,6 @@ export default function AreaParkirPage({ data, actions }) {
         await actions.createArea(item);
       }
 
-      actions.addLog(
-        "admin",
-        `${editing ? "Mengubah" : "Menambahkan"} area ${item.nama_area}`
-      );
-
       setOpen(false);
       setForm(empty);
       setEditing(null);
@@ -150,7 +145,6 @@ export default function AreaParkirPage({ data, actions }) {
 
     if (confirm(`Yakin ingin menghapus ${a.nama_area}?`)) {
       actions.deleteArea(a.id_area || a.id)
-        .then(() => actions.addLog("admin", `Menghapus area ${a.nama_area}`))
         .catch(error => alert(error.message || "Gagal menghapus area parkir."));
     }
   };
@@ -169,17 +163,22 @@ export default function AreaParkirPage({ data, actions }) {
           <p>Kelola kapasitas dan ketersediaan tempat parkir.</p>
         </div>
 
-        <button
-          className="btn btn-primary area-final-add"
-          onClick={() => {
-            setForm(empty);
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <Plus size={18} />
-          Tambah Area
-        </button>
+        <div className="button-row">
+          <button className="btn btn-light" onClick={() => actions.refreshParkingData().catch(error => alert(error.message || "Gagal memuat area parkir."))}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+          <button
+            className="btn btn-primary area-final-add"
+            onClick={() => {
+              setForm(empty);
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <Plus size={18} />
+            Tambah Area
+          </button>
+        </div>
       </div>
 
       {/* STATISTIK CARD */}
