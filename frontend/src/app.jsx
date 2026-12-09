@@ -1,10 +1,8 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-
 import Sidebar from "./components/sidebar";
 import Navbar from "./components/navbar";
 import LoginPage from "./pages/loginpage";
-import { apiRequest, saveToken, removeToken, decodeToken } from "./services/api";
+import { apiRequest, saveToken, removeToken, decodeToken, getToken } from "./services/api";
 
 import DashboardOverview from "./pages/admin/dashboardoverview";
 import PenggunaPage from "./pages/admin/penggunapage";
@@ -13,642 +11,300 @@ import AreaParkirPage from "./pages/admin/areaparkirpage";
 import KendaraanPage from "./pages/admin/kendaraanpage";
 import TransaksiPage from "./pages/admin/transaksipage";
 import LogAktivitasPage from "./pages/admin/logaktivitaspage";
-
 import PetugasDashboard from "./pages/petugas/petugasdashboard";
 import GateMasuk from "./pages/petugas/gatemasuk";
 import GateKeluar from "./pages/petugas/gatekeluar";
-
 import OwnerDashboard from "./pages/owner/ownerdashboard";
 import RekapPage from "./pages/owner/rekappage";
 import LogAktivitasOwner from "./pages/owner/logaktivitasowner";
 
-// ======================================
-// DATA AWAL SISTEM
-// ======================================
-
-const initialData = {
-  users: [
-    {
-      id: "admin-system",
-      nama_lengkap: "Keyla Azhari Permata Putri",
-      nama_pengguna: "admin2",
-      password: "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
-      role: "Admin",
-      status_aktif: false
-    },
-    {
-      id: "id002",
-      nama_lengkap: "Petugas Utama",
-      nama_pengguna: "petugas",
-      password: "2dad904f71aa0dcf6ea1addaa084a5865ffe448e4d3f900668e1cc7e7b6153d7",
-      role: "Petugas",
-      status_aktif: "Aktif"
-    },
-    {
-      id: "id003",
-      nama_lengkap: "Pemilik Mall",
-      nama_pengguna: "owner",
-      password: "43a0d17178a9d26c9e0fe9a74b0b45e38d32f27aed887a008a54bf6e033bf7b9",
-      role: "Owner",
-      status_aktif: "Aktif"
-    }
-  ],
-
-  tariffs: [
-    { id: "tp_mt", jenis_kendaraan: "Motor", biaya_tarif: 3000 },
-    { id: "tp_mb", jenis_kendaraan: "Mobil", biaya_tarif: 5000 },
-    { id: "tp_ln", jenis_kendaraan: "Lainnya", biaya_tarif: 7000 }
-  ],
-
-  areas: [
-    {
-      id: "ap001",
-      nama_area: "Area A",
-      kapasitas: 100,
-      terisi: 24,
-      status: "Tersedia"
-    },
-    {
-      id: "ap002",
-      nama_area: "Area B",
-      kapasitas: 80,
-      terisi: 31,
-      status: "Tersedia"
-    },
-    {
-      id: "ap003",
-      nama_area: "Area C",
-      kapasitas: 50,
-      terisi: 50,
-      status: "Penuh"
-    }
-  ],
-
-  vehicles: [
-    {
-      id: "KN001",
-      nomor_polisi: "B 1234 ABC",
-      jenis_kendaraan: "Motor"
-    },
-    {
-      id: "KN002",
-      nomor_polisi: "B 5678 XYZ",
-      jenis_kendaraan: "Mobil"
-    }
-  ],
-
-  transactions: [],
-  logs: []
-};
-
-// ======================================
-// PENYIMPANAN DATA
-// ======================================
-
-const readStore = () => {
-  try {
-    const saved = localStorage.getItem("pkmall_data");
-
-    if (!saved) return initialData;
-
-    const parsed = JSON.parse(saved);
-
-    // Admin sistem tidak boleh dihapus atau diubah melalui CRUD.
-    const admin = initialData.users[0];
-
-    const savedUsers = Array.isArray(parsed.users)
-      ? parsed.users
-      : initialData.users;
-
-    const users = [
-      admin,
-      ...savedUsers.filter(
-        user => user.id !== admin.id && user.role !== "Admin"
-      )
-    ].map(user => ({
-      ...user,
-      status_aktif: "Offline"
-    }));
-
-    return {
-      ...initialData,
-      ...parsed,
-      users,
-      tariffs: Array.isArray(parsed.tariffs)
-        ? parsed.tariffs
-        : initialData.tariffs,
-      areas: Array.isArray(parsed.areas)
-        ? parsed.areas
-        : initialData.areas,
-      vehicles: Array.isArray(parsed.vehicles)
-        ? parsed.vehicles
-        : initialData.vehicles,
-      transactions: Array.isArray(parsed.transactions)
-        ? parsed.transactions
-        : [],
-      logs: Array.isArray(parsed.logs)
-        ? parsed.logs
-        : []
-    };
-
-  } catch (error) {
-    console.error("Gagal membaca data:", error);
-    return initialData;
-  }
-};
-
-// ======================================
-// FUNGSI BANTU
-// ======================================
-
-const money = value =>
-  `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
-
-const nowLocal = () =>
-  new Date().toLocaleString("id-ID");
-
 const titleCase = value => {
-  const text = String(value || "").toLowerCase();
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+  const s = String(value || "").toLowerCase();
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
 };
-
+const toBool = value => value === true || value === 1 || value === "1";
+const roleTitle = role => ({ admin: "Admin", petugas: "Petugas", owner: "Owner" }[String(role || "").toLowerCase()] || "");
+const money = value => `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
 const formatDateTime = value => {
   if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("id-ID");
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("id-ID");
+};
+const formatDuration = value => {
+  if (value === null || value === undefined || value === "") return "";
+  const mins = Number(value);
+  if (!Number.isFinite(mins)) return "";
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h && m ? `${h} jam ${m} menit` : h ? `${h} jam` : `${m} menit`;
 };
 
-const formatDuration = minutes => {
-  if (minutes === null || minutes === undefined || minutes === "") return "";
-  const total = Number(minutes);
-  if (!Number.isFinite(total)) return "";
-  const hours = Math.floor(total / 60);
-  const remainingMinutes = total % 60;
-  if (hours && remainingMinutes) return `${hours} jam ${remainingMinutes} menit`;
-  if (hours) return `${hours} jam`;
-  return `${remainingMinutes} menit`;
+const normalizeUser = u => ({ ...u, id: String(u.id_pengguna), id_pengguna: Number(u.id_pengguna), role: roleTitle(u.role), status_aktif: toBool(u.status_aktif) });
+const normalizeArea = a => {
+  const kapasitas = Number(a.kapasitas || 0), terisi = Number(a.terisi || 0);
+  return { ...a, id: String(a.id_area), id_area: Number(a.id_area), kapasitas, terisi, tersedia: Math.max(0, kapasitas - terisi), status: toBool(a.status) ? "Tersedia" : "Nonaktif" };
 };
-
-const normalizeArea = area => {
-  const kapasitas = Number(area.kapasitas || 0);
-  const terisi = Number(area.terisi || 0);
+const normalizeTariff = t => ({ ...t, id: String(t.id_tarif), id_tarif: Number(t.id_tarif), jenis_kendaraan: titleCase(t.jenis_kendaraan), biaya_tarif: Number(t.biaya_tarif || 0), maksimal_harian: Number(t.tarif_maksimal || 0), tarif_maksimal: Number(t.tarif_maksimal || 0) });
+const normalizeVehicle = v => ({ ...v, id: String(v.id_kendaraan), id_kendaraan: Number(v.id_kendaraan), jenis_kendaraan: titleCase(v.jenis_kendaraan) });
+const normalizeTransaction = t => {
+  const id = Number(t.id_transaksi);
   return {
-    ...area,
-    id: String(area.id_area),
-    id_area: Number(area.id_area),
-    kapasitas,
-    terisi,
-    tersedia: Math.max(0, kapasitas - terisi),
-    status: terisi >= kapasitas ? "Penuh" : "Tersedia"
-  };
-};
-
-const normalizeTariff = tariff => ({
-  ...tariff,
-  id: String(tariff.id_tarif),
-  id_tarif: Number(tariff.id_tarif),
-  jenis_kendaraan: titleCase(tariff.jenis_kendaraan),
-  biaya_tarif: Number(tariff.biaya_tarif || 0),
-  maksimal_harian: Number(tariff.tarif_maksimal || 0),
-  tarif_maksimal: Number(tariff.tarif_maksimal || 0)
-});
-
-const normalizeVehicle = vehicle => ({
-  ...vehicle,
-  id: String(vehicle.id_kendaraan),
-  id_kendaraan: Number(vehicle.id_kendaraan),
-  jenis_kendaraan: titleCase(vehicle.jenis_kendaraan)
-});
-
-const normalizeTransaction = transaction => {
-  const masuk = transaction.waktu_masuk;
-  const keluar = transaction.waktu_keluar;
-  const durasiMenit = transaction.durasi;
-  const id = transaction.id_transaksi;
-
-  return {
-    ...transaction,
+    ...t,
     id: String(id),
-    id_transaksi: Number(id),
+    id_transaksi: id,
     id_parkir: `PK${String(id).padStart(6, "0")}`,
-    id_kendaraan: String(transaction.id_kendaraan),
-    id_area: String(transaction.id_area),
-    id_tarif: String(transaction.id_tarif),
-    waktu_masuk_raw: masuk,
-    waktu_keluar_raw: keluar,
-    waktu_masuk: formatDateTime(masuk),
-    waktu_keluar: formatDateTime(keluar),
-    tanggal: masuk || transaction.tanggal,
-    durasi_menit: durasiMenit === null ? null : Number(durasiMenit),
-    durasi: formatDuration(durasiMenit),
-    tarif_total: Number(transaction.tarif_total || 0),
-    status: transaction.status_transaksi === "masuk" ? "Masuk" : "Selesai",
-    nomor_polisi: transaction.kendaraan?.nomor_polisi || "",
-    jenis_kendaraan: titleCase(transaction.kendaraan?.jenis_kendaraan),
-    nama_area: transaction.area?.nama_area || "",
-    biaya_tarif: Number(transaction.tarif?.biaya_tarif || 0),
-    maksimal_harian: Number(transaction.tarif?.tarif_maksimal || 0)
+    id_kendaraan: String(t.id_kendaraan),
+    id_area: String(t.id_area),
+    id_tarif: String(t.id_tarif),
+    waktu_masuk_raw: t.waktu_masuk,
+    waktu_keluar_raw: t.waktu_keluar,
+    waktu_masuk: formatDateTime(t.waktu_masuk),
+    waktu_keluar: formatDateTime(t.waktu_keluar),
+    tanggal: t.tanggal || t.waktu_masuk,
+    durasi_menit: t.durasi == null ? null : Number(t.durasi),
+    durasi: formatDuration(t.durasi),
+    tarif_total: Number(t.tarif_total || 0),
+    status: t.status_transaksi === "masuk" ? "Masuk" : "Selesai",
+    nomor_polisi: t.kendaraan?.nomor_polisi || "",
+    jenis_kendaraan: titleCase(t.kendaraan?.jenis_kendaraan),
+    nama_area: t.area?.nama_area || "",
+    biaya_tarif: Number(t.tarif?.biaya_tarif || 0),
+    maksimal_harian: Number(t.tarif?.tarif_maksimal || 0),
+    nama_petugas_masuk: t.petugasMasuk?.nama_lengkap || "",
+    nama_petugas_keluar: t.petugasKeluar?.nama_lengkap || ""
   };
 };
-
-const hashPassword = async value => {
-  const bytes = new TextEncoder().encode(value);
-
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    bytes
-  );
-
-  return [...new Uint8Array(digest)]
-    .map(byte => byte.toString(16).padStart(2, "0"))
-    .join("");
-};
-
-// ======================================
-// APLIKASI UTAMA
-// ======================================
 
 export default function App() {
-
-  const [data, setData] = useState(readStore);
-
+  const [data, setData] = useState({ users: [], tariffs: [], areas: [], vehicles: [], transactions: [], logs: [] });
   const [user, setUser] = useState(null);
-
   const [activePage, setActivePage] = useState("dashboard");
+  const [booting, setBooting] = useState(Boolean(getToken()));
+  const [loadError, setLoadError] = useState("");
 
-  // ======================================
-  // SIMPAN DATA OTOMATIS
-  // ======================================
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "pkmall_data",
-        JSON.stringify(data)
-      );
-    } catch (error) {
-      console.error("Gagal menyimpan data:", error);
-    }
-  }, [data]);
-
-  // ======================================
-  // LOG AKTIVITAS
-  // ======================================
-
-  const addLog = useCallback((idPengguna, aktivitas) => {
-
-    setData(old => ({
-      ...old,
-
-      logs: [
-        {
-          id: `LOG${Date.now()}`,
-          id_pengguna: idPengguna,
-          aktivitas,
-          waktu_aktivitas: nowLocal()
-        },
-        ...(old.logs || [])
-      ]
-    }));
-
+  const refreshAllData = useCallback(async () => {
+    const [usersRaw, tariffsRaw, areasRaw, vehiclesRaw, transactionsRaw, logsRaw] = await Promise.all([
+      apiRequest("/pengguna"),
+      apiRequest("/tarif"),
+      apiRequest("/area"),
+      apiRequest("/kendaraan"),
+      apiRequest("/transaksi"),
+      apiRequest("/log-aktivitas")
+    ]);
+    const next = {
+      users: (Array.isArray(usersRaw) ? usersRaw : []).map(normalizeUser),
+      tariffs: (Array.isArray(tariffsRaw) ? tariffsRaw : []).map(normalizeTariff),
+      areas: (Array.isArray(areasRaw) ? areasRaw : []).map(normalizeArea),
+      vehicles: (Array.isArray(vehiclesRaw) ? vehiclesRaw : []).map(normalizeVehicle),
+      transactions: (Array.isArray(transactionsRaw) ? transactionsRaw : []).map(raw => {
+        const t = normalizeTransaction(raw);
+        const masuk = (usersRaw || []).find(u => Number(u.id_pengguna) === Number(raw.id_petugas_masuk));
+        const keluar = (usersRaw || []).find(u => Number(u.id_pengguna) === Number(raw.id_petugas_keluar));
+        return { ...t, nama_petugas_masuk: masuk?.nama_lengkap || "", nama_petugas_keluar: keluar?.nama_lengkap || "" };
+      }).sort((a,b) => b.id_transaksi-a.id_transaksi),
+      logs: (Array.isArray(logsRaw) ? logsRaw : []).map(l => ({
+        ...l, id: String(l.id_log), id_log: Number(l.id_log), id_pengguna: Number(l.id_pengguna),
+        waktu_aktivitas: formatDateTime(l.createdAt),
+        nama_lengkap: l.pengguna?.nama_lengkap || "Pengguna sistem",
+        nama_pengguna: l.pengguna?.nama_pengguna || "-",
+        role: roleTitle(l.pengguna?.role || "")
+      }))
+    };
+    setData(next);
+    return next;
   }, []);
 
-  // ======================================
-  // AMBIL DATA PARKIR DARI DATABASE BACKEND
-  // ======================================
-
   const refreshParkingData = useCallback(async () => {
-    const [areasResult, tariffsResult, vehiclesResult, transactionsResult] =
-      await Promise.all([
-        apiRequest("/area"),
-        apiRequest("/tarif"),
-        apiRequest("/kendaraan"),
-        apiRequest("/transaksi")
-      ]);
-
-    const areas = (Array.isArray(areasResult) ? areasResult : []).map(normalizeArea);
-    const tariffs = (Array.isArray(tariffsResult) ? tariffsResult : []).map(normalizeTariff);
-    const vehicles = (Array.isArray(vehiclesResult) ? vehiclesResult : []).map(normalizeVehicle);
-    const transactions = (Array.isArray(transactionsResult) ? transactionsResult : [])
-      .map(normalizeTransaction)
-      .sort((a, b) => Number(b.id_transaksi) - Number(a.id_transaksi));
-
-    setData(old => ({
-      ...old,
-      areas,
-      tariffs,
-      vehicles,
-      transactions
-    }));
-
+    const [areasRaw, tariffsRaw, vehiclesRaw, transactionsRaw] = await Promise.all([
+      apiRequest("/area"), apiRequest("/tarif"), apiRequest("/kendaraan"), apiRequest("/transaksi")
+    ]);
+    const areas = (areasRaw || []).map(normalizeArea);
+    const tariffs = (tariffsRaw || []).map(normalizeTariff);
+    const vehicles = (vehiclesRaw || []).map(normalizeVehicle);
+    const transactions = (transactionsRaw || []).map(raw => {
+      const t = normalizeTransaction(raw);
+      const masuk = (data.users || []).find(u => Number(u.id_pengguna) === Number(raw.id_petugas_masuk));
+      const keluar = (data.users || []).find(u => Number(u.id_pengguna) === Number(raw.id_petugas_keluar));
+      return { ...t, nama_petugas_masuk: masuk?.nama_lengkap || "", nama_petugas_keluar: keluar?.nama_lengkap || "" };
+    }).sort((a,b) => b.id_transaksi-a.id_transaksi);
+    setData(old => ({ ...old, areas, tariffs, vehicles, transactions }));
     return { areas, tariffs, vehicles, transactions };
   }, []);
 
-  // ======================================
-  // LOGIN MELALUI BACKEND
-  // ======================================
+  const refreshUsersAndLogs = useCallback(async () => {
+    const [usersRaw, logsRaw] = await Promise.all([apiRequest("/pengguna"), apiRequest("/log-aktivitas")]);
+    const users = (usersRaw || []).map(normalizeUser);
+    const logs = (logsRaw || []).map(l => ({
+      ...l, id: String(l.id_log), id_log: Number(l.id_log), id_pengguna: Number(l.id_pengguna),
+      waktu_aktivitas: formatDateTime(l.createdAt), nama_lengkap: l.pengguna?.nama_lengkap || "Pengguna sistem",
+      nama_pengguna: l.pengguna?.nama_pengguna || "-", role: roleTitle(l.pengguna?.role || "")
+    }));
+    setData(old => ({ ...old, users, logs }));
+    return { users, logs };
+  }, []);
 
   const login = async (username, password) => {
+    const result = await apiRequest("/login", { method: "POST", body: JSON.stringify({ nama_pengguna: username, password }) });
+    if (!result?.token) throw new Error("Backend tidak mengirim token login.");
+    saveToken(result.token);
+    const payload = decodeToken(result.token);
+    const role = roleTitle(payload?.role);
+    if (!payload?.id_pengguna || !role) {
+      removeToken();
+      throw new Error("Data akun dari backend tidak valid.");
+    }
     try {
-      const result = await apiRequest("/login", {
-        method: "POST",
-        body: JSON.stringify({
-          nama_pengguna: username,
-          password
-        })
-      });
-
-      if (!result?.token) {
-        throw new Error("Token login tidak ditemukan.");
-      }
-
-      saveToken(result.token);
-
-      const payload = decodeToken(result.token);
-      if (!payload || !payload.id_pengguna || !payload.role) {
-        removeToken();
-        throw new Error("Data token tidak valid.");
-      }
-
-      const roleMap = {
-        admin: "Admin",
-        petugas: "Petugas",
-        owner: "Owner"
-      };
-
-      const loggedUser = {
-        id: payload.id_pengguna,
-        nama_lengkap: payload.nama_lengkap,
-        nama_pengguna: payload.nama_pengguna,
-        role: roleMap[String(payload.role).toLowerCase()],
-        status_aktif: "Aktif"
-      };
-
-      if (!loggedUser.role) {
-        removeToken();
-        throw new Error("Role pengguna tidak dikenali.");
-      }
-
-      // Muat data dari database setelah token tersimpan.
-      // Dengan demikian dashboard dan halaman gate tidak memakai data dummy/localStorage.
-      await refreshParkingData();
-
-      setUser(loggedUser);
+      await refreshAllData();
+      setUser({ id: String(payload.id_pengguna), id_pengguna: Number(payload.id_pengguna), nama_lengkap: payload.nama_lengkap, nama_pengguna: payload.nama_pengguna, role, status_aktif: true });
       setActivePage("dashboard");
+      setLoadError("");
       return true;
     } catch (error) {
       removeToken();
-      console.error("Login gagal:", error);
-      throw error;
+      throw new Error(`Login berhasil, tetapi data backend gagal dimuat: ${error.message}`);
     }
   };
 
-  // ======================================
-  // LOGOUT FRONTEND
-  // Endpoint logout backend belum memakai middleware verifyToken,
-  // sehingga untuk tahap ini token dihapus dari frontend saja.
-  // ======================================
-
-  const logout = () => {
+  const logout = async () => {
+    try { await apiRequest("/logout", { method: "POST" }); }
+    catch (error) { console.warn("Logout backend:", error.message); }
     removeToken();
     setUser(null);
+    setData({ users: [], tariffs: [], areas: [], vehicles: [], transactions: [], logs: [] });
     setActivePage("dashboard");
   };
 
-  // ======================================
-  // ACTIONS UNTUK SEMUA HALAMAN
-  // ======================================
+  useEffect(() => {
+    const expired = () => {
+      setUser(null);
+      setData({ users: [], tariffs: [], areas: [], vehicles: [], transactions: [], logs: [] });
+      setLoadError("Sesi berakhir. Silakan login kembali.");
+    };
+    window.addEventListener("pkmall-session-expired", expired);
+    return () => window.removeEventListener("pkmall-session-expired", expired);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const restore = async () => {
+      const token = getToken();
+      if (!token) { setBooting(false); return; }
+      const payload = decodeToken(token);
+      if (!payload?.id_pengguna || !roleTitle(payload.role) || (payload.exp && payload.exp * 1000 <= Date.now())) {
+        removeToken(); setBooting(false); return;
+      }
+      try {
+        await refreshAllData();
+        if (active) setUser({ id: String(payload.id_pengguna), id_pengguna: Number(payload.id_pengguna), nama_lengkap: payload.nama_lengkap, nama_pengguna: payload.nama_pengguna, role: roleTitle(payload.role), status_aktif: true });
+      } catch (error) {
+        removeToken();
+        if (active) setLoadError(`Tidak dapat memuat data backend: ${error.message}`);
+      } finally { if (active) setBooting(false); }
+    };
+    restore();
+    return () => { active = false; };
+  }, [refreshAllData]);
 
   const actions = useMemo(() => ({
-
-    addLog,
-
-    setUsers: users =>
-      setData(old => ({
-        ...old,
-        users
-      })),
-
-    setTariffs: tariffs =>
-      setData(old => ({
-        ...old,
-        tariffs
-      })),
-
-    setAreas: areas =>
-      setData(old => ({
-        ...old,
-        areas
-      })),
-
-    setVehicles: vehicles =>
-      setData(old => ({
-        ...old,
-        vehicles
-      })),
-
-    setTransactions: transactions =>
-      setData(old => ({
-        ...old,
-        transactions
-      })),
-
+    money,
     refreshParkingData,
+    refreshAllData,
+    refreshUsersAndLogs,
+    // Semua log dicatat oleh controller backend dalam transaksi database.
+    addLog: () => {},
 
-    createVehicle: async ({ nomor_polisi, jenis_kendaraan }) => {
-      const plate = String(nomor_polisi || "").trim().toUpperCase();
-      const vehicleType = String(jenis_kendaraan || "").trim().toLowerCase();
-      if (!plate) throw new Error("Nomor polisi wajib diisi.");
-      if (!["motor", "mobil", "lainnya"].includes(vehicleType)) {
-        throw new Error("Jenis kendaraan tidak valid.");
-      }
-
-      let rows = await apiRequest("/kendaraan");
-      let existing = (Array.isArray(rows) ? rows : []).find(
-        item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
-      );
-      if (existing) {
-        throw new Error(`Nomor polisi ${plate} sudah terdaftar sebagai ${titleCase(existing.jenis_kendaraan)}.`);
-      }
-
-      await apiRequest("/kendaraan", {
-        method: "POST",
-        body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: vehicleType })
-      });
-
-      const refreshed = await refreshParkingData();
-      const created = refreshed.vehicles.find(
-        item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
-      );
-      if (!created) throw new Error("Kendaraan belum muncul dari database setelah disimpan.");
-      return created;
+    createArea: async item => {
+      await apiRequest("/area", { method: "POST", body: JSON.stringify({ nama_area: item.nama_area, kapasitas: Number(item.kapasitas), terisi: Number(item.terisi || 0), status: true }) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
     },
+    updateArea: async (id, item) => {
+      await apiRequest(`/area/${id}`, { method: "PATCH", body: JSON.stringify({ nama_area: item.nama_area, kapasitas: Number(item.kapasitas), terisi: Number(item.terisi || 0), status: true }) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
+    },
+    deleteArea: async id => { await apiRequest(`/area/${id}`, { method: "DELETE" }); await Promise.all([refreshParkingData(), refreshUsersAndLogs()]); },
+
+    createTariff: async item => {
+      await apiRequest("/tarif", { method: "POST", body: JSON.stringify({ jenis_kendaraan: String(item.jenis_kendaraan).toLowerCase(), biaya_tarif: Number(item.biaya_tarif), tarif_maksimal: Number(item.maksimal_harian ?? item.tarif_maksimal) }) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
+    },
+    updateTariff: async (id, item) => {
+      await apiRequest(`/tarif/${id}`, { method: "PATCH", body: JSON.stringify({ jenis_kendaraan: String(item.jenis_kendaraan).toLowerCase(), biaya_tarif: Number(item.biaya_tarif), tarif_maksimal: Number(item.maksimal_harian ?? item.tarif_maksimal) }) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
+    },
+    deleteTariff: async id => { await apiRequest(`/tarif/${id}`, { method: "DELETE" }); await Promise.all([refreshParkingData(), refreshUsersAndLogs()]); },
+
+    createVehicle: async item => {
+      const plate = String(item.nomor_polisi || "").trim().toUpperCase();
+      const type = String(item.jenis_kendaraan || "").toLowerCase();
+      if (!plate || !["motor","mobil","lainnya"].includes(type)) throw new Error("Nomor polisi dan jenis kendaraan wajib valid.");
+      await apiRequest("/kendaraan", { method: "POST", body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: type }) });
+      const refreshed = await refreshParkingData();
+      await refreshUsersAndLogs();
+      return refreshed.vehicles.find(v => v.nomor_polisi.toUpperCase() === plate);
+    },
+    updateVehicle: async (id, item) => {
+      await apiRequest(`/kendaraan/${id}`, { method: "PATCH", body: JSON.stringify({ nomor_polisi: String(item.nomor_polisi).trim().toUpperCase(), jenis_kendaraan: String(item.jenis_kendaraan).toLowerCase() }) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
+    },
+    deleteVehicle: async id => { await apiRequest(`/kendaraan/${id}`, { method: "DELETE" }); await Promise.all([refreshParkingData(), refreshUsersAndLogs()]); },
+
+    createUser: async item => {
+      await apiRequest("/pengguna", { method: "POST", body: JSON.stringify({ nama_lengkap: item.nama_lengkap.trim(), nama_pengguna: item.nama_pengguna.trim(), password: item.password, role: "petugas" }) });
+      await refreshUsersAndLogs();
+    },
+    updateUser: async (id, item) => {
+      const body = { nama_lengkap: item.nama_lengkap.trim(), nama_pengguna: item.nama_pengguna.trim() };
+      if (item.password) body.password = item.password;
+      await apiRequest(`/pengguna/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+      await refreshUsersAndLogs();
+    },
+    deleteUser: async id => { await apiRequest(`/pengguna/${id}`, { method: "DELETE" }); await refreshUsersAndLogs(); },
 
     registerParkingEntry: async ({ id_kendaraan, nomor_polisi, jenis_kendaraan, id_area }) => {
-      let rows = await apiRequest("/kendaraan");
-      let vehicle = (Array.isArray(rows) ? rows : []).find(item =>
-        id_kendaraan
-          ? Number(item.id_kendaraan) === Number(id_kendaraan)
-          : String(item.nomor_polisi || "").trim().toUpperCase() === String(nomor_polisi || "").trim().toUpperCase()
-      );
-
+      let vehicle = data.vehicles.find(v => id_kendaraan ? Number(v.id_kendaraan) === Number(id_kendaraan) : v.nomor_polisi.toUpperCase() === String(nomor_polisi).toUpperCase());
       if (!vehicle && nomor_polisi) {
         const plate = String(nomor_polisi).trim().toUpperCase();
-        const vehicleType = String(jenis_kendaraan || "").trim().toLowerCase();
-        await apiRequest("/kendaraan", {
-          method: "POST",
-          body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: vehicleType })
-        });
-        rows = await apiRequest("/kendaraan");
-        vehicle = (Array.isArray(rows) ? rows : []).find(
-          item => String(item.nomor_polisi || "").trim().toUpperCase() === plate
-        );
+        await apiRequest("/kendaraan", { method: "POST", body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: String(jenis_kendaraan).toLowerCase() }) });
+        const refreshedVehicles = await apiRequest("/kendaraan");
+        const raw = (refreshedVehicles || []).find(v => String(v.nomor_polisi).toUpperCase() === plate);
+        vehicle = raw ? normalizeVehicle(raw) : null;
       }
-
-      if (!vehicle) throw new Error("Kendaraan tidak ditemukan. Daftarkan kendaraan terlebih dahulu.");
-      if (jenis_kendaraan && String(vehicle.jenis_kendaraan).toLowerCase() !== String(jenis_kendaraan).toLowerCase()) {
-        throw new Error(`Nomor polisi ${vehicle.nomor_polisi} terdaftar sebagai ${titleCase(vehicle.jenis_kendaraan)}.`);
-      }
-      if (!id_area) throw new Error("Pilih area parkir terlebih dahulu.");
-
-      const entryResult = await apiRequest("/transaksi", {
-        method: "POST",
-        body: JSON.stringify({ id_kendaraan: Number(vehicle.id_kendaraan), id_area: Number(id_area) })
-      });
+      if (!vehicle) throw new Error("Kendaraan tidak ditemukan.");
+      const result = await apiRequest("/transaksi", { method: "POST", body: JSON.stringify({ id_kendaraan: Number(vehicle.id_kendaraan), id_area: Number(id_area) }) });
       const refreshed = await refreshParkingData();
-      const createdId = entryResult?.data?.id_transaksi;
-      const created = refreshed.transactions.find(item => Number(item.id_transaksi) === Number(createdId));
-      if (created) return created;
-      if (!entryResult?.data) throw new Error("Backend tidak mengembalikan data transaksi.");
-      return normalizeTransaction({
-        ...entryResult.data,
-        kendaraan: vehicle,
-        area: refreshed.areas.find(item => Number(item.id_area) === Number(id_area)),
-        tarif: refreshed.tariffs.find(item => item.jenis_kendaraan.toLowerCase() === String(vehicle.jenis_kendaraan).toLowerCase())
-      });
+      await refreshUsersAndLogs();
+      return refreshed.transactions.find(t => t.id_transaksi === Number(result?.data?.id_transaksi)) || result?.data || null;
     },
-
     completeParkingExit: async ({ id_transaksi, metode_pembayaran }) => {
-      await apiRequest(`/transaksi/${id_transaksi}/keluar`, {
-        method: "PATCH",
-        body: JSON.stringify({ metode_pembayaran })
-      });
-
+      const result = await apiRequest(`/transaksi/${id_transaksi}/keluar`, { method: "PATCH", body: JSON.stringify({ metode_pembayaran }) });
       const refreshed = await refreshParkingData();
-      return refreshed.transactions.find(
-        item => Number(item.id_transaksi) === Number(id_transaksi)
-      ) || null;
+      await refreshUsersAndLogs();
+      return refreshed.transactions.find(t => t.id_transaksi === Number(id_transaksi)) || result?.data || null;
     },
+    createAdminTransaction: async payload => {
+      const result = await apiRequest("/transaksi-admin-input", { method: "POST", body: JSON.stringify(payload) });
+      await Promise.all([refreshParkingData(), refreshUsersAndLogs()]);
+      return result?.data;
+    },
+    getReport: async filters => {
+      const query = new URLSearchParams(Object.entries(filters || {}).filter(([,v]) => v !== "" && v != null)).toString();
+      return apiRequest(`/laporan/transaksi${query ? `?${query}` : ""}`);
+    }
+  }), [data.vehicles, refreshParkingData, refreshUsersAndLogs, refreshAllData]);
 
-    hashPassword,
+  if (booting) return <div className="login-screen"><div className="login-panel"><h2>Memuat data ParkirPK...</h2><p>Menghubungkan aplikasi ke backend.</p></div></div>;
+  if (!user) return <LoginPage onLogin={login} initialError={loadError} />;
 
-    money
-
-  }), [addLog, refreshParkingData]);
-
-  // ======================================
-  // CEK LOGIN
-  // ======================================
-
-  if (!user) {
-    return <LoginPage onLogin={login} />;
-  }
-
-  const props = {
-    data,
-    actions,
-    user
-  };
-
-  // ======================================
-  // HALAMAN ADMIN
-  // ======================================
-
+  const props = { data, actions, user };
   const adminPages = {
-
-    dashboard: <DashboardOverview {...props} />,
-
-    pengguna: <PenggunaPage {...props} />,
-
-    tarif: <TarifPage {...props} />,
-
-    area: <AreaParkirPage {...props} />,
-
-    kendaraan: <KendaraanPage {...props} />,
-
-    transaksi: <TransaksiPage {...props} />,
-
-    log: <LogAktivitasPage {...props} />
-
+    dashboard: <DashboardOverview {...props} />, pengguna: <PenggunaPage {...props} />, tarif: <TarifPage {...props} />,
+    area: <AreaParkirPage {...props} />, kendaraan: <KendaraanPage {...props} />, transaksi: <TransaksiPage {...props} />, log: <LogAktivitasPage {...props} />
   };
+  const petugasPages = { dashboard: <PetugasDashboard {...props} />, masuk: <GateMasuk {...props} />, keluar: <GateKeluar {...props} /> };
+  const ownerPages = { dashboard: <OwnerDashboard {...props} />, rekap: <RekapPage {...props} />, log: <LogAktivitasOwner {...props} /> };
+  const pageMap = user.role === "Admin" ? adminPages : user.role === "Petugas" ? petugasPages : ownerPages;
 
-  // ======================================
-  // HALAMAN PETUGAS
-  // ======================================
-
-  const petugasPages = {
-
-    dashboard: <PetugasDashboard {...props} />,
-
-    masuk: <GateMasuk {...props} />,
-
-    keluar: <GateKeluar {...props} />
-
-  };
-
-  // ======================================
-  // HALAMAN OWNER
-  // ======================================
-
-  const ownerPages = {
-
-    dashboard: <OwnerDashboard {...props} />,
-
-    rekap: <RekapPage {...props} />,
-
-    log: <LogAktivitasOwner {...props} />
-
-  };
-
-  // ======================================
-  // PILIH HALAMAN BERDASARKAN ROLE
-  // ======================================
-
-  const pageMap =
-    user.role === "Admin"
-      ? adminPages
-      : user.role === "Petugas"
-        ? petugasPages
-        : ownerPages;
-
-  // ======================================
-  // TAMPILAN UTAMA
-  // ======================================
-
-  return (
-
-    <div className="app-layout">
-
-      <Sidebar
-        role={user.role}
-        activePage={activePage}
-        setActivePage={setActivePage}
-        onLogout={logout}
-      />
-
-      <main className="main-content">
-
-        <Navbar user={user} />
-
-        <section className="page-content">
-
-          {pageMap[activePage] || pageMap.dashboard}
-
-        </section>
-
-      </main>
-
-    </div>
-
-  );
+  return <div className="app-layout">
+    <Sidebar role={user.role} activePage={activePage} setActivePage={setActivePage} onLogout={logout} />
+    <main className="main-content"><Navbar user={user} /><section className="page-content">{pageMap[activePage] || pageMap.dashboard}</section></main>
+  </div>;
 }

@@ -11,6 +11,10 @@ export default function TransaksiPage({ data, actions, user }) {
   const [keyword, setKeyword] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [manualForm, setManualForm] = useState({
+    waktu_masuk: "", waktu_keluar: "", durasi: "", tarif_total: "",
+    metode_pembayaran: "QRIS", id_petugas_masuk: "", id_petugas_keluar: ""
+  });
 
   const availableAreas = (data.areas || []).filter(
     area => Number(area.terisi) < Number(area.kapasitas)
@@ -64,37 +68,40 @@ export default function TransaksiPage({ data, actions, user }) {
 
   const createTransaction = async event => {
     event.preventDefault();
-    if (!plate.trim() || !areaId) {
-      alert("Isi nomor polisi dan pilih area parkir terlebih dahulu.");
-      return;
-    }
-    if (plateAlreadyParked) {
-      alert("Kendaraan ini masih memiliki transaksi parkir aktif.");
-      return;
-    }
-    if (registeredPlate && String(registeredPlate.jenis_kendaraan).toLowerCase() !== vehicleType.toLowerCase()) {
-      alert(`Nomor polisi tersebut sudah terdaftar sebagai ${registeredPlate.jenis_kendaraan}. Sesuaikan jenis kendaraannya.`);
-      return;
-    }
+    if (!registeredPlate || !areaId) return alert("Pilih kendaraan yang sudah terdaftar dan area parkir.");
+    if (plateAlreadyParked) return alert("Kendaraan ini masih memiliki transaksi parkir aktif.");
+    const tariff = (data.tariffs || []).find(t => t.jenis_kendaraan.toLowerCase() === registeredPlate.jenis_kendaraan.toLowerCase());
+    if (!tariff) return alert("Tarif untuk jenis kendaraan ini belum tersedia.");
+    const entry = new Date(manualForm.waktu_masuk);
+    const exit = new Date(manualForm.waktu_keluar);
+    if (!manualForm.waktu_masuk || !manualForm.waktu_keluar || Number.isNaN(entry.getTime()) || Number.isNaN(exit.getTime()) || exit < entry) return alert("Waktu masuk dan keluar tidak valid.");
+    if (!manualForm.id_petugas_masuk || !manualForm.id_petugas_keluar) return alert("Pilih petugas masuk dan petugas keluar.");
+    if (!Number.isInteger(Number(manualForm.durasi)) || Number(manualForm.durasi) < 0 || !Number.isFinite(Number(manualForm.tarif_total)) || Number(manualForm.tarif_total) < 0) return alert("Durasi dan total tarif harus berupa angka yang valid.");
 
     setSaving(true);
     try {
-      await actions.registerParkingEntry({
-        nomor_polisi: plate.trim().toUpperCase(),
-        jenis_kendaraan: vehicleType,
-        id_area: areaId
+      await actions.createAdminTransaction({
+        id_kendaraan: Number(registeredPlate.id_kendaraan),
+        id_area: Number(areaId),
+        id_tarif: Number(tariff.id_tarif),
+        waktu_masuk: entry.toISOString(),
+        waktu_keluar: exit.toISOString(),
+        durasi: Number(manualForm.durasi),
+        tarif_total: Number(manualForm.tarif_total),
+        status_transaksi: "selesai",
+        tanggal: manualForm.waktu_masuk.slice(0, 10),
+        metode_pembayaran: manualForm.metode_pembayaran,
+        id_petugas_masuk: Number(manualForm.id_petugas_masuk),
+        id_petugas_keluar: Number(manualForm.id_petugas_keluar)
       });
-      actions.addLog?.(user?.id, "Admin menambahkan transaksi parkir masuk");
       setPlate("");
-      setVehicleType("Motor");
       setAreaId("");
+      setManualForm({ waktu_masuk: "", waktu_keluar: "", durasi: "", tarif_total: "", metode_pembayaran: "QRIS", id_petugas_masuk: "", id_petugas_keluar: "" });
       setCreateOpen(false);
-      alert("Transaksi masuk berhasil ditambahkan.");
+      alert("Transaksi manual berhasil disimpan ke backend.");
     } catch (error) {
-      alert(error.message || "Gagal menambahkan transaksi.");
-    } finally {
-      setSaving(false);
-    }
+      alert(error.message || "Gagal menambahkan transaksi manual.");
+    } finally { setSaving(false); }
   };
 
   const startEdit = transaction => {
@@ -181,38 +188,33 @@ export default function TransaksiPage({ data, actions, user }) {
             </div>
             <form onSubmit={createTransaction} style={{ display: "grid", gap: 14 }}>
               <div>
-                <label>Nomor Polisi</label>
+                <label>Kendaraan Terdaftar</label>
                 <input list="admin-registered-plates" value={plate} onChange={event => {
                   const value = event.target.value.toUpperCase();
                   setPlate(value);
                   const match = (data.vehicles || []).find(vehicle => String(vehicle.nomor_polisi || "").toUpperCase() === value.trim());
                   if (match) setVehicleType(match.jenis_kendaraan);
-                }} placeholder="Contoh: B 1234 ABC" required />
-                <datalist id="admin-registered-plates">
-                  {(data.vehicles || []).map(vehicle => <option key={vehicle.id_kendaraan} value={vehicle.nomor_polisi}>{vehicle.jenis_kendaraan}</option>)}
-                </datalist>
+                }} placeholder="Pilih / ketik nomor polisi" required />
+                <datalist id="admin-registered-plates">{(data.vehicles || []).map(vehicle => <option key={vehicle.id_kendaraan} value={vehicle.nomor_polisi}>{vehicle.jenis_kendaraan}</option>)}</datalist>
               </div>
-              <div>
-                <label>Jenis Kendaraan</label>
-                <select value={vehicleType} onChange={event => setVehicleType(event.target.value)} required>
-                  <option value="Motor">Motor</option>
-                  <option value="Mobil">Mobil</option>
-                  <option value="Lainnya">Lainnya</option>
-                </select>
+              <div><label>Area Parkir</label><select value={areaId} onChange={event => setAreaId(event.target.value)} required><option value="">Pilih area</option>{(data.areas || []).map(area => <option key={area.id_area} value={area.id_area}>{area.nama_area}</option>)}</select></div>
+              <div className="inline-form">
+                <div><label>Waktu Masuk</label><input type="datetime-local" value={manualForm.waktu_masuk} onChange={e => setManualForm(v => ({...v, waktu_masuk:e.target.value}))} required /></div>
+                <div><label>Waktu Keluar</label><input type="datetime-local" value={manualForm.waktu_keluar} onChange={e => setManualForm(v => ({...v, waktu_keluar:e.target.value}))} required /></div>
               </div>
-              <div>
-                <label>Area Parkir</label>
-                <select value={areaId} onChange={event => setAreaId(event.target.value)} required>
-                  <option value="">Pilih area tersedia</option>
-                  {availableAreas.map(area => <option key={area.id_area} value={area.id_area}>{area.nama_area} ({area.tersedia ?? Number(area.kapasitas) - Number(area.terisi)} slot tersedia)</option>)}
-                </select>
+              <div className="inline-form">
+                <div><label>Durasi (menit)</label><input type="number" min="0" value={manualForm.durasi} onChange={e => setManualForm(v => ({...v, durasi:e.target.value}))} required /></div>
+                <div><label>Total Tarif (Rp)</label><input type="number" min="0" value={manualForm.tarif_total} onChange={e => setManualForm(v => ({...v, tarif_total:e.target.value}))} required /></div>
               </div>
-              {plateAlreadyParked && <p style={{ color: "#b45309", margin: 0, fontSize: 12 }}>Kendaraan ini masih tercatat sedang parkir.</p>}
+              <div><label>Metode Pembayaran</label><select value={manualForm.metode_pembayaran} onChange={e => setManualForm(v => ({...v, metode_pembayaran:e.target.value}))}><option value="QRIS">QRIS</option><option value="Debit">Debit</option></select></div>
+              <div className="inline-form">
+                <div><label>Petugas Masuk</label><select value={manualForm.id_petugas_masuk} onChange={e => setManualForm(v => ({...v, id_petugas_masuk:e.target.value}))} required><option value="">Pilih petugas</option>{(data.users || []).filter(u => u.role === "Petugas").map(u => <option key={u.id_pengguna} value={u.id_pengguna}>{u.nama_lengkap}</option>)}</select></div>
+                <div><label>Petugas Keluar</label><select value={manualForm.id_petugas_keluar} onChange={e => setManualForm(v => ({...v, id_petugas_keluar:e.target.value}))} required><option value="">Pilih petugas</option>{(data.users || []).filter(u => u.role === "Petugas").map(u => <option key={u.id_pengguna} value={u.id_pengguna}>{u.nama_lengkap}</option>)}</select></div>
+              </div>
+              <p className="empty" style={{margin:0}}>Transaksi manual dikirim ke endpoint backend. Durasi dan tarif mengikuti nilai yang dimasukkan di formulir ini.</p>
               <div className="button-row" style={{ justifyContent: "flex-end" }}>
                 <button type="button" className="btn btn-light" onClick={() => setCreateOpen(false)} disabled={saving}>Batal</button>
-                <button className="btn btn-primary" type="submit" disabled={saving || !availableAreas.length || plateAlreadyParked}>
-                  <Plus size={17} /> {saving ? "Menyimpan..." : "Simpan Transaksi"}
-                </button>
+                <button className="btn btn-primary" type="submit" disabled={saving || !data.vehicles?.length || !data.users?.some(u => u.role === "Petugas")}>{saving ? "Menyimpan..." : "Simpan Transaksi"}</button>
               </div>
             </form>
           </div>

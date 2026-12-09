@@ -14,26 +14,7 @@ import {
   CircleDollarSign
 } from "lucide-react";
 
-const tarifDefault = [
-  {
-    id: "tp_motor",
-    jenis_kendaraan: "Motor",
-    biaya_tarif: 3000,
-    maksimal_harian: 15000
-  },
-  {
-    id: "tp_mobil",
-    jenis_kendaraan: "Mobil",
-    biaya_tarif: 5000,
-    maksimal_harian: 25000
-  },
-  {
-    id: "tp_lainnya",
-    jenis_kendaraan: "Lainnya",
-    biaya_tarif: 7000,
-    maksimal_harian: 30000
-  }
-];
+const tarifDefault = [];
 
 const empty = {
   jenis_kendaraan: "",
@@ -51,40 +32,12 @@ export default function TarifPage({ data, actions, user }) {
     ? data.tariffs
     : [];
 
-  const tariffs = [
-    ...tarifDefault.map(defaultItem => {
-      const existing = storedTariffs.find(
-        t => t.jenis_kendaraan === defaultItem.jenis_kendaraan
-      );
-
-      return {
-        ...defaultItem,
-        ...(existing || {}),
-        id: existing?.id || defaultItem.id,
-        biaya_tarif:
-          Number(existing?.biaya_tarif) > 0
-            ? Number(existing.biaya_tarif)
-            : defaultItem.biaya_tarif,
-        maksimal_harian:
-          Number(existing?.maksimal_harian) > 0
-            ? Number(existing.maksimal_harian)
-            : defaultItem.maksimal_harian
-      };
-    }),
-
-    ...storedTariffs
-      .filter(t =>
-        !tarifDefault.some(
-          d => d.jenis_kendaraan === t.jenis_kendaraan
-        )
-      )
-      .map(t => ({
-        ...t,
-        id: t.id || `tp_${Date.now()}_${t.jenis_kendaraan}`,
-        biaya_tarif: Number(t.biaya_tarif || 0),
-        maksimal_harian: Number(t.maksimal_harian || 0)
-      }))
-  ];
+  const tariffs = storedTariffs.map(t => ({
+    ...t,
+    id: String(t.id_tarif || t.id),
+    biaya_tarif: Number(t.biaya_tarif || 0),
+    maksimal_harian: Number(t.maksimal_harian ?? t.tarif_maksimal ?? 0)
+  }));
 
   const formatRupiah = value =>
     new Intl.NumberFormat("id-ID", {
@@ -155,83 +108,44 @@ export default function TarifPage({ data, actions, user }) {
     setError("");
   };
 
-  const save = e => {
+  const save = async e => {
     e.preventDefault();
-
     const jenis = form.jenis_kendaraan.trim();
     const biaya = Number(form.biaya_tarif);
     const maksimal = Number(form.maksimal_harian);
-
-    if (!jenis) {
-      setError("Jenis kendaraan wajib diisi.");
+    if (!["motor", "mobil", "lainnya"].includes(jenis.toLowerCase())) {
+      setError("Jenis kendaraan harus Motor, Mobil, atau Lainnya.");
       return;
     }
-
-    if (!Number.isFinite(biaya) || biaya <= 0) {
-      setError("Tarif per jam harus lebih dari Rp0.");
+    if (!Number.isFinite(biaya) || biaya <= 0 || !Number.isFinite(maksimal) || maksimal <= 0) {
+      setError("Tarif dan maksimal tarif harus lebih dari Rp0.");
       return;
     }
-
-    if (!Number.isFinite(maksimal) || maksimal <= 0) {
-      setError("Maksimal tarif harian harus lebih dari Rp0.");
-      return;
-    }
-
     if (maksimal < biaya) {
-      setError(
-        "Maksimal tarif harian tidak boleh lebih kecil dari tarif per jam."
-      );
+      setError("Maksimal tarif harian tidak boleh lebih kecil dari tarif per jam.");
       return;
     }
-
-    const duplicate = tariffs.some(
-      t =>
-        t.jenis_kendaraan.toLowerCase() === jenis.toLowerCase() &&
-        t.id !== editing
-    );
-
+    const duplicate = tariffs.some(t => t.jenis_kendaraan.toLowerCase() === jenis.toLowerCase() && String(t.id) !== String(editing));
     if (duplicate) {
       setError("Jenis kendaraan tersebut sudah tersedia.");
       return;
     }
-
-    const item = {
-      id: editing || `tp_${Date.now()}`,
-      jenis_kendaraan: jenis,
-      biaya_tarif: biaya,
-      maksimal_harian: maksimal
-    };
-
-    const updatedTariffs = editing
-      ? tariffs.map(t => t.id === editing ? item : t)
-      : [...tariffs, item];
-
-    actions.setTariffs(updatedTariffs);
-
-    actions.addLog(
-      user?.id || "admin",
-      `${editing ? "Mengubah" : "Menambahkan"} tarif ${jenis}: ${formatRupiah(biaya)}/jam`
-    );
-
-    closeModal();
+    try {
+      setError("");
+      if (editing) await actions.updateTariff(editing, { jenis_kendaraan: jenis, biaya_tarif: biaya, maksimal_harian: maksimal });
+      else await actions.createTariff({ jenis_kendaraan: jenis, biaya_tarif: biaya, maksimal_harian: maksimal });
+      closeModal();
+    } catch (error) {
+      setError(error.message || "Gagal menyimpan tarif ke database.");
+    }
   };
 
-  const remove = tarif => {
-    if (
-      confirm(
-        `Yakin ingin menghapus tarif ${tarif.jenis_kendaraan}?`
-      )
-    ) {
-      const updatedTariffs = tariffs.filter(
-        t => t.id !== tarif.id
-      );
-
-      actions.setTariffs(updatedTariffs);
-
-      actions.addLog(
-        user?.id || "admin",
-        `Menghapus tarif ${tarif.jenis_kendaraan}`
-      );
+  const remove = async tarif => {
+    if (!window.confirm(`Yakin ingin menghapus tarif ${tarif.jenis_kendaraan}?`)) return;
+    try {
+      await actions.deleteTariff(tarif.id_tarif || tarif.id);
+    } catch (error) {
+      alert(error.message || "Gagal menghapus tarif.");
     }
   };
 
@@ -604,18 +518,16 @@ export default function TarifPage({ data, actions, user }) {
 
             <label>Jenis Kendaraan</label>
 
-            <input
-              type="text"
-              placeholder="Contoh: Motor, Mobil, Bus"
+            <select
               value={form.jenis_kendaraan}
-              onChange={e =>
-                setForm({
-                  ...form,
-                  jenis_kendaraan: e.target.value
-                })
-              }
+              onChange={e => setForm({ ...form, jenis_kendaraan: e.target.value })}
               required
-            />
+            >
+              <option value="">Pilih jenis kendaraan</option>
+              <option value="Motor">Motor</option>
+              <option value="Mobil">Mobil</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
 
             <label>Tarif Per Jam (Rp)</label>
 
