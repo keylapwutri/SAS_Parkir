@@ -1,20 +1,38 @@
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, Printer, RefreshCw, Wallet, Receipt, CalendarDays, TrendingUp } from "lucide-react";
+import {
+  Download,
+  Printer,
+  RefreshCw,
+  Wallet,
+  Receipt,
+  CalendarDays,
+  TrendingUp
+} from "lucide-react";
 
 export default function RekapPage({ data, actions }) {
   const now = new Date();
-  const [tanggal, setTanggal] = useState("");
-  const [bulan, setBulan] = useState(String(now.getMonth() + 1));
-  const [tahun, setTahun] = useState(String(now.getFullYear()));
+
+  const tanggalHariIni = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
+
+  const [tanggalAwal, setTanggalAwal] = useState("");
+  const [tanggalAkhir, setTanggalAkhir] = useState("");
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const filters = tanggal ? { tanggal } : { bulan, tahun };
+  const filters = {
+    tanggal_awal: tanggalAwal || undefined,
+    tanggal_akhir: tanggalAkhir || undefined
+  };
 
   useEffect(() => {
     let active = true;
+
     setLoading(true);
     setError("");
 
@@ -23,14 +41,36 @@ export default function RekapPage({ data, actions }) {
         if (active) setReport(result?.data || null);
       })
       .catch(err => {
-        if (active) setError(err.message || "Gagal mengambil rekap dari backend.");
+        if (active) {
+          setError(err.message || "Gagal mengambil rekap dari backend.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
 
-    return () => { active = false; };
-  }, [tanggal, bulan, tahun]);
+    return () => {
+      active = false;
+    };
+  }, [tanggalAwal, tanggalAkhir]);
+
+  const formatTanggal = tanggal => {
+    if (!tanggal) return "";
+
+    return new Date(`${tanggal}T00:00:00`).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+  };
+
+  const periodeLaporan = tanggalAwal && tanggalAkhir
+    ? `${formatTanggal(tanggalAwal)} – ${formatTanggal(tanggalAkhir)}`
+    : tanggalAwal
+      ? `${formatTanggal(tanggalAwal)} – ${formatTanggal(tanggalHariIni)}`
+      : tanggalAkhir
+        ? `Sampai dengan ${formatTanggal(tanggalAkhir)}`
+        : "Semua Tanggal";
 
   const rows = useMemo(() => {
     return (data.transactions || []).filter(t => {
@@ -42,18 +82,34 @@ export default function RekapPage({ data, actions }) {
       const d = new Date(raw);
       if (Number.isNaN(d.getTime())) return false;
 
-      const localDate = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      const localDate = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0")
+      ].join("-");
 
-      if (tanggal) return localDate === tanggal;
+      if (tanggalAwal && localDate < tanggalAwal) return false;
+      if (tanggalAkhir && localDate > tanggalAkhir) return false;
 
-      return d.getFullYear() === Number(tahun) &&
-        d.getMonth() + 1 === Number(bulan);
+      return true;
     });
-  }, [data.transactions, tanggal, bulan, tahun]);
+  }, [data.transactions, tanggalAwal, tanggalAkhir]);
 
   const exportCSV = () => {
     const body = [
-      ["ID Parkir", "Nomor Polisi", "Area", "Waktu Masuk", "Waktu Keluar", "Durasi", "Tarif Total", "Metode Pembayaran"],
+      ["Laporan Parkir PK Mall Kagayaki Walk"],
+      [`Periode: ${periodeLaporan}`],
+      [],
+      [
+        "ID Parkir",
+        "Nomor Polisi",
+        "Area",
+        "Waktu Masuk",
+        "Waktu Keluar",
+        "Durasi",
+        "Tarif Total",
+        "Metode Pembayaran"
+      ],
       ...rows.map(t => [
         t.id_parkir,
         t.nomor_polisi,
@@ -139,7 +195,7 @@ export default function RekapPage({ data, actions }) {
 
         .owner-report-page .filter-fields {
           display: grid;
-          grid-template-columns: 1.3fr 1fr 1fr auto;
+          grid-template-columns: 1fr 1fr auto;
           align-items: end;
           gap: 15px;
         }
@@ -434,59 +490,39 @@ export default function RekapPage({ data, actions }) {
       <div className="filter-card no-print">
         <div className="filter-title">
           <CalendarDays size={18} />
-          Filter Periode Laporan
+          Filter Waktu
         </div>
 
         <div className="filter-fields">
           <div>
-            <label>Filter Tanggal Tertentu</label>
+            <label>Dari Tanggal</label>
             <input
               type="date"
-              value={tanggal}
-              onChange={e => setTanggal(e.target.value)}
+              value={tanggalAwal}
+              max={tanggalAkhir || tanggalHariIni}
+              onChange={e => setTanggalAwal(e.target.value)}
             />
           </div>
 
           <div>
-            <label>Bulan</label>
-            <select
-              value={bulan}
-              onChange={e => {
-                setTanggal("");
-                setBulan(e.target.value);
-              }}
-            >
-              {Array.from({ length: 12 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {new Date(2000, i, 1).toLocaleString("id-ID", {
-                    month: "long"
-                  })}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label>Tahun</label>
+            <label>Sampai Tanggal</label>
             <input
-              type="number"
-              value={tahun}
-              onChange={e => {
-                setTanggal("");
-                setTahun(e.target.value);
-              }}
+              type="date"
+              value={tanggalAkhir}
+              min={tanggalAwal || undefined}
+              max={tanggalHariIni}
+              onChange={e => setTanggalAkhir(e.target.value)}
             />
           </div>
 
           <button
             className="btn btn-light"
             onClick={() => {
-              setTanggal("");
-              setBulan(String(now.getMonth() + 1));
-              setTahun(String(now.getFullYear()));
+              setTanggalAwal("");
+              setTanggalAkhir("");
             }}
           >
-            <RefreshCw size={16} /> Reset
+            <RefreshCw size={16} /> Reset Filter
           </button>
         </div>
 
@@ -498,15 +534,7 @@ export default function RekapPage({ data, actions }) {
 
         <div className="report-period">
           <h2>Laporan Parkir PK Mall Kagayaki Walk</h2>
-          <p>
-            {tanggal
-              ? `Tanggal: ${tanggal}`
-              : `Periode: ${new Date(
-                  Number(tahun),
-                  Number(bulan) - 1,
-                  1
-                ).toLocaleString("id-ID", { month: "long" })} ${tahun}`}
-          </p>
+          <p>Periode: {periodeLaporan}</p>
         </div>
 
         {/* STATISTIK */}

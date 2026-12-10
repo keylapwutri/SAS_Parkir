@@ -428,7 +428,7 @@ export default function GateMasuk({ data, actions, user }) {
               </select>
             </div>
           </div>
-          <button type="submit" className="btn btn-light gate-submit" disabled={savingVehicle || gateOpen}>
+          <button type="submit" className="btn btn-primary gate-submit" disabled={savingVehicle || gateOpen}>
             {savingVehicle ? "Menyimpan..." : "Tambah Kendaraan"}
           </button>
         </form>
