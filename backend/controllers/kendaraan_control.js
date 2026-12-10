@@ -41,6 +41,18 @@ export const tambah_kendaraan = async (req, res) => {
             });
         }
 
+        // Normalisasi nomor polisi
+        const nomor_polisi = String(req.body.nomor_polisi || "")
+            .replace(/\s+/g, "")
+            .toUpperCase();
+
+        if (!nomor_polisi) {
+            await t.rollback();
+            return res.status(400).json({
+                msg: "Nomor polisi wajib diisi."
+            });
+        }
+
         // Tambahkan kendaraan
         const kendaraan = await Kendaraan.create(req.body, {
             transaction: t
@@ -101,6 +113,18 @@ export const update_kendaraan = async (req, res) => {
             });
         }
 
+        // Normalisasi nomor polisi
+        const nomor_polisi = String(req.body.nomor_polisi || "")
+            .replace(/\s+/g, "")
+            .toUpperCase();
+
+        if (!nomor_polisi) {
+            await t.rollback();
+            return res.status(400).json({
+                msg: "Nomor polisi wajib diisi."
+            });
+        }
+        
         // Perbarui kendaraan
         await kendaraan.update(req.body, {
             transaction: t

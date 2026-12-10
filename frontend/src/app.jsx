@@ -233,7 +233,7 @@ export default function App() {
     deleteTariff: async id => { await apiRequest(`/tarif/${id}`, { method: "DELETE" }); await Promise.all([refreshParkingData(), refreshUsersAndLogs()]); },
 
     createVehicle: async item => {
-      const plate = String(item.nomor_polisi || "").trim().toUpperCase();
+      const plate = String(item.nomor_polisi || "").replace(/\s+/g, "").toUpperCase();
       const type = String(item.jenis_kendaraan || "").toLowerCase();
       if (!plate || !["motor","mobil","lainnya"].includes(type)) throw new Error("Nomor polisi dan jenis kendaraan wajib valid.");
       await apiRequest("/kendaraan", { method: "POST", body: JSON.stringify({ nomor_polisi: plate, jenis_kendaraan: type }) });
